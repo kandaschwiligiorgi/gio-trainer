@@ -14,6 +14,7 @@ function emptyData() {
     logs: [],       // {id, workout_day, performed_on, notes, sets:[{id, exercise, set_no, weight, reps}]}
     custom: [],     // {id, name, muscle, sets, reps, primary:[], secondary:[]}
     bodyweight: [], // {date, weight}
+    food: [],       // {id, date, name, kcal, p, c, f}
     meta: {},
     nextId: 1,
   };
@@ -24,7 +25,7 @@ function normalize(d) {
   if (!d || typeof d !== "object") return base;
   const out = Object.assign(base, d);
   out.profile = Object.assign(emptyData().profile, d.profile || {});
-  for (const k of ["workouts", "logs", "custom", "bodyweight"]) if (!Array.isArray(out[k])) out[k] = [];
+  for (const k of ["workouts", "logs", "custom", "bodyweight", "food"]) if (!Array.isArray(out[k])) out[k] = [];
   if (!out.meta || typeof out.meta !== "object") out.meta = {};
   out.workouts.forEach(w => { if (!Array.isArray(w.exercises)) w.exercises = []; });
   out.logs.forEach(l => { if (!Array.isArray(l.sets)) l.sets = []; });
@@ -35,6 +36,7 @@ function normalize(d) {
   out.workouts.forEach(w => { bump(w); w.exercises.forEach(bump); });
   out.logs.forEach(l => { bump(l); l.sets.forEach(bump); });
   out.custom.forEach(bump);
+  out.food.forEach(bump);
   out.nextId = Math.max(out.nextId || 1, max + 1);
   return out;
 }

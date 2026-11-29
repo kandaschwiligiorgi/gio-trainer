@@ -25,6 +25,7 @@ const PAGES = {
   atlas:     { title: "Übungen & Muskelatlas", tab: "more", back: "more", render: pageAtlas },
   profile:   { title: "Profil & Ziele", tab: "more", back: "more", render: pageProfile },
   data:      { title: "Daten & Backup", tab: "more", back: "more", render: pageData },
+  food:      { title: "Ernährung", tab: "more", back: "more", render: pageFood },
 };
 
 let LIB, MUSCLE_MAP, CUSTOMS;
@@ -101,7 +102,16 @@ function pageDashboard() {
   </div>
   <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${target}" aria-valuenow="${weekCount}"><div style="width:${Math.min(100, weekCount / Math.max(1, target) * 100)}%"></div></div>
   <div class="small">Wochenziel: ${weekCount} von ${target} Einheiten</div>`;
+  const nt = nutritionTargets(p), today0 = dayTotals(todayISO());
+  h += `<div class="card tap" data-act="nav" data-page="food" style="margin-top:12px"><div class="card-head"><b>🍽️ Ernährung heute</b><span class="small">eintragen ›</span></div>
+    <div class="small" style="margin-top:4px">${fmtNum(today0.kcal)}${nt ? ` / ${fmtNum(nt.kcal)}` : ""} kcal · ${fmtNum(today0.p)}${nt ? ` / ${fmtNum(nt.protein)}` : ""} g Eiweiß</div>
+    ${nt ? `<div class="progress"><div style="width:${Math.min(100, today0.kcal / nt.kcal * 100)}%"></div></div>` : ""}</div>`;
 
+  const streak = weekStreak();
+  h += `<div class="card streak-card"><div class="streak-fire">${streak ? "🔥" : "💤"}</div><div>
+      <b>${streak ? `${streak} ${streak === 1 ? "Woche" : "Wochen"} in Folge` : "Noch keine Serie"}</b>
+      <div class="small">${streak ? `Wochenziel (${target}×) geschafft – bleib dran!` : `Schaff ${target} Trainings in einer Woche, um eine Serie zu starten.`}</div></div></div>
+    <div class="card"><b>Trainingskalender</b><div style="margin-top:10px">${calendarHtml(12)}</div></div>`;
   h += `<h2>Deine Woche</h2>`;
   if (workouts.length) {
     for (const w of workouts) {
@@ -235,24 +245,33 @@ function pageTrack() {
   if (d) h += `<div class="alert info">Entwurf wiederhergestellt – deine Eingaben von vorhin sind noch da.</div>`;
   h += `<div class="rest-presets"><span class="small">Pausenzeit:</span>${[60, 90, 120, 180].map(s =>
     `<button class="chip${s === rest ? " on" : ""}" data-act="rest-preset" data-s="${s}">${s} s</button>`).join("")}</div>
-    <p class="small" style="margin-top:-4px">Vorausgefüllt mit den Werten deiner letzten Einheit. Sätze mit 0 Wdh. werden nicht gespeichert. ⏱ startet die Pause.</p>
+    <p class="small" style="margin-top:-4px">Grau = Vorschlag (letztes Mal bzw. Steigerung). Tippe <b>✓</b>, wenn der Satz geschafft ist – das übernimmt die Werte und startet die Pause.</p>
     <form data-form="track-save" id="trackForm">
     <label class="field"><span>Trainingsdatum</span><input type="date" name="date" value="${esc(d ? d.date : todayISO())}" max="2100-12-31"></label>`;
   if (!ui.howtoOpen) ui.howtoOpen = new Set(w.exercises.length ? [w.exercises[0].name] : []);
   w.exercises.forEach((e, idx) => {
     const [prim, sec] = MUSCLE_MAP[e.name] || [[e.muscle].filter(m => GROUPS.includes(m)), []];
-    h += `<div class="card"><b>${esc(e.name)}</b> <span class="small">· Ziel ${e.sets} × ${esc(e.reps)}</span>
+    const prog = progression(e.name, e.reps, parseInt(e.sets, 10) || 1);
+    h += `<div class="card ex-card"><b>${esc(e.name)}</b> <span class="small">· Ziel ${e.sets} × ${esc(e.reps)}</span>
+      ${prog.last ? `<div class="small last-line">Letztes Mal (${fmtDate(prog.lastDate)}): ${esc(prog.last)}</div>` : ""}
+      ${prog.tip ? `<div class="prog-tip">💡 ${esc(prog.tip)}</div>` : ""}
       <details class="fold howto-fold" data-howto="${esc(e.name)}"${ui.howtoOpen.has(e.name) ? " open" : ""}>
-        <summary>So geht's & Muskeln</summary>${howtoHtml(e.name, prim, sec)}</details>`;
+        <summary>So geht's & Muskeln</summary>${howtoHtml(e.name, prim, sec)}</details>
+      <div class="set-head"><span>Satz</span><span>kg</span><span>Wdh.</span><span></span></div>`;
     for (let sn = 1; sn <= (parseInt(e.sets, 10) || 1); sn++) {
       const key = `${idx}_${sn}`;
-      let [pw, pr] = lastSetValues(e.name, sn);
-      if (d && d.values[key]) [pw, pr] = d.values[key];
-      h += `<div class="set-row">
-        <div class="set-no">Satz ${sn}</div>
-        <label><span>kg</span><input type="text" inputmode="decimal" name="w_${key}" value="${esc(fmtKg(pw))}" autocomplete="off"></label>
-        <label><span>Wdh.</span><input type="text" inputmode="numeric" pattern="[0-9]*" name="r_${key}" value="${pr}" autocomplete="off"></label>
-        <button type="button" class="icon-btn" data-act="rest-start" aria-label="Pause starten">⏱</button></div>`;
+      const [sw, sr] = prog.sets[sn - 1] || prog.sets[prog.sets.length - 1] || [0, 0];
+      const v = d && d.values[key] ? d.values[key] : ["", "", false];
+      h += `<div class="set-row2${v[2] ? " done" : ""}" data-key="${key}">
+        <div class="set-no">${sn}</div>
+        <div class="stepper"><button type="button" class="st" data-act="step" data-f="w" data-d="-2.5" aria-label="weniger Gewicht">−</button>
+          <input type="text" inputmode="decimal" name="w_${key}" value="${esc(v[0])}" placeholder="${esc(fmtKg(sw))}" autocomplete="off" aria-label="Satz ${sn} kg">
+          <button type="button" class="st" data-act="step" data-f="w" data-d="2.5" aria-label="mehr Gewicht">+</button></div>
+        <div class="stepper"><button type="button" class="st" data-act="step" data-f="r" data-d="-1" aria-label="weniger Wiederholungen">−</button>
+          <input type="text" inputmode="numeric" pattern="[0-9]*" name="r_${key}" value="${esc(v[1])}" placeholder="${sr || ""}" autocomplete="off" aria-label="Satz ${sn} Wiederholungen">
+          <button type="button" class="st" data-act="step" data-f="r" data-d="1" aria-label="mehr Wiederholungen">+</button></div>
+        <input type="hidden" name="d_${key}" value="${v[2] ? 1 : ""}">
+        <button type="button" class="check" data-act="set-done" aria-label="Satz ${sn} erledigt">✓</button></div>`;
     }
     h += `</div>`;
   });
@@ -263,6 +282,36 @@ function pageTrack() {
   return h;
 }
 
+/** Letzte Einheit einer Übung + Steigerungsvorschlag */
+function progression(name, repsText, plannedSets) {
+  const log = sortedLogsDesc().find(l => l.sets.some(s => s.exercise === name));
+  const nums = String(repsText || "").match(/\d+/g) || [];
+  const lo = nums.length ? parseInt(nums[0], 10) : 0, hi = nums.length ? parseInt(nums[nums.length - 1], 10) : 0;
+  const timeBased = /sek|min/i.test(repsText || "");
+  if (!log) return { sets: Array.from({ length: plannedSets }, () => [0, lo || 0]) };
+  const sets = log.sets.filter(s => s.exercise === name).sort((a, b) => a.set_no - b.set_no);
+  const out = { lastDate: log.performed_on, sets: sets.map(s => [s.weight, s.reps]) };
+  const sameW = sets.every(s => s.weight === sets[0].weight);
+  out.last = sameW && sets[0].weight > 0
+    ? `${fmtKg(sets[0].weight)} kg × ${sets.map(s => s.reps).join(", ")}`
+    : sets.map(s => (s.weight > 0 ? `${fmtKg(s.weight)}×${s.reps}` : `${s.reps} Wdh.`)).join(" · ");
+  if (!hi || timeBased) return out;
+  const allTop = sets.length >= Math.min(plannedSets, sets.length) && sets.every(s => s.reps >= hi);
+  const anyLow = sets.some(s => s.reps < lo);
+  const maxW = Math.max(...sets.map(s => s.weight));
+  if (allTop && maxW > 0) {
+    const inc = maxW < 12 ? 1 : 2.5, next = Math.round((maxW + inc) * 10) / 10;
+    out.sets = sets.map(() => [next, lo]);
+    out.tip = `Steigerung: Diesmal ${fmtKg(next)} kg – letztes Mal hast du alle Sätze mit ${hi}+ Wdh. geschafft.`;
+  } else if (allTop) {
+    out.sets = sets.map(s => [0, s.reps + 1]);
+    out.tip = "Steigerung: Versuch diesmal 1 Wiederholung mehr pro Satz.";
+  } else if (anyLow && maxW > 0) {
+    out.tip = `Gewicht halten: Ziel ist ${lo}–${hi} Wdh. in jedem Satz, dann geht's hoch.`;
+  }
+  return out;
+}
+
 function readTrackForm(form) {
   const w = DB.workouts.find(x => x.id === ui.trackId);
   const fd = new FormData(form);
@@ -270,25 +319,28 @@ function readTrackForm(form) {
   w.exercises.forEach((e, idx) => {
     for (let sn = 1; sn <= (parseInt(e.sets, 10) || 1); sn++) {
       const key = `${idx}_${sn}`;
-      const wt = Math.max(0, parseNum(fd.get("w_" + key)));
-      const rp = Math.max(0, parseInt(parseNum(fd.get("r_" + key)), 10) || 0);
-      values[key] = [wt, rp];
-      entries.push({ exercise: e.name, set_no: sn, weight: wt, reps: rp });
+      const wIn = form.elements["w_" + key], rIn = form.elements["r_" + key];
+      const wRaw = (fd.get("w_" + key) || "").trim(), rRaw = (fd.get("r_" + key) || "").trim();
+      const done = fd.get("d_" + key) === "1";
+      values[key] = [wRaw, rRaw, done];
+      const wt = Math.max(0, parseNum(wRaw || (done ? wIn.placeholder : "")));
+      const rp = Math.max(0, parseInt(parseNum(rRaw || (done ? rIn.placeholder : "")), 10) || 0);
+      if (done || rRaw) entries.push({ exercise: e.name, set_no: sn, weight: wt, reps: rp });
     }
   });
   return { w, date: fd.get("date") || todayISO(), notes: fd.get("notes") || "", values, entries };
 }
 
+function saveTrackDraft() {
+  const form = $("#trackForm"); if (!form) return;
+  const r = readTrackForm(form);
+  saveDraft({ workoutId: r.w.id, date: r.date, notes: r.notes, values: r.values, saved_at: Date.now() });
+}
+
 function bindTrack() {
   const form = $("#trackForm"); if (!form) return;
   let t;
-  form.addEventListener("input", () => {
-    clearTimeout(t);
-    t = setTimeout(() => {
-      const r = readTrackForm(form);
-      saveDraft({ workoutId: r.w.id, date: r.date, notes: r.notes, values: r.values, saved_at: Date.now() });
-    }, 300);
-  });
+  form.addEventListener("input", () => { clearTimeout(t); t = setTimeout(saveTrackDraft, 300); });
   form.querySelectorAll('input[inputmode]').forEach(inp => inp.addEventListener("focus", () => inp.select()));
 }
 
@@ -344,7 +396,7 @@ function pageProgress() {
   const volume = sets.reduce((n, s) => n + s.weight * s.reps, 0);
   const tab = ui.progress.tab;
   let h = `<div class="metrics three">${metric("Einheiten", logs.length)}${metric("Sätze", sets.length)}${metric("Volumen", fmtNum(volume) + " kg", true)}</div>
-    <div class="seg">${[["ex", "Übung"], ["pr", "Rekorde"], ["bw", "Gewicht"], ["edit", "Bearbeiten"]].map(([k, l]) =>
+    <div class="seg">${[["ex", "Übung"], ["stats", "Statistik"], ["pr", "Rekorde"], ["bw", "Gewicht"], ["edit", "Bearbeiten"]].map(([k, l]) =>
       `<button class="${tab === k ? "on" : ""}" data-act="progress-tab" data-tab="${k}">${l}</button>`).join("")}</div>`;
 
   if (tab === "ex") {
@@ -368,6 +420,8 @@ function pageProgress() {
       <div class="card"><table class="simple"><thead><tr><th>Datum</th><th class="num">Satz</th><th class="num">kg</th><th class="num">Wdh.</th></tr></thead><tbody>
       ${sub.slice().reverse().map(s => `<tr><td>${fmtDate(s.performed_on)}</td><td class="num">${s.set_no}</td><td class="num">${fmtKg(s.weight)}</td><td class="num">${s.reps}</td></tr>`).join("")}
       </tbody></table></div>`;
+  } else if (tab === "stats") {
+    h += statsHtml();
   } else if (tab === "pr") {
     const byEx = {};
     for (const s of sets) (byEx[s.exercise] = byEx[s.exercise] || []).push(s);
@@ -440,6 +494,73 @@ function bodyweightBlock() {
 function chartWidth() { return Math.max(280, Math.min(660, ($("#main").clientWidth || 360) - 62)); }
 
 // ======================================================================
+// Ernährungstagebuch
+// ======================================================================
+function shiftDay(iso, n) {
+  const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return toISO(d);
+}
+function dayTotals(iso) {
+  return DB.food.filter(e => e.date === iso).reduce((t, e) =>
+    ({ kcal: t.kcal + (e.kcal || 0), p: t.p + (e.p || 0), c: t.c + (e.c || 0), f: t.f + (e.f || 0) }), { kcal: 0, p: 0, c: 0, f: 0 });
+}
+function recentFoods() {
+  const seen = new Map();
+  for (const e of DB.food.slice().reverse()) {
+    const k = e.name;
+    if (!seen.has(k)) seen.set(k, Object.assign({ n: 0 }, e));
+    seen.get(k).n++;
+  }
+  return [...seen.values()].sort((a, b) => b.n - a.n).slice(0, 10);
+}
+function macroBar(label, val, target, unit) {
+  const pct = target ? Math.min(100, val / target * 100) : 0, over = target && val > target * 1.05;
+  return `<div class="macro"><div class="macro-top"><span>${label}</span><span><b>${fmtNum(val)}</b>${target ? ` / ${fmtNum(target)}` : ""} ${unit}</span></div>
+    <div class="progress"><div style="width:${pct}%${over ? ";background:var(--warn)" : ""}"></div></div></div>`;
+}
+function pageFood() {
+  const day = ui.foodDate || todayISO();
+  const t = nutritionTargets(DB.profile), tot = dayTotals(day);
+  const entries = DB.food.filter(e => e.date === day);
+  const label = day === todayISO() ? "Heute" : day === shiftDay(todayISO(), -1) ? "Gestern" : DAYS[weekdayIndex(new Date(day + "T12:00:00"))];
+  let h = `<div class="day-nav"><button class="icon-btn" data-act="food-day" data-d="-1" aria-label="Vortag">‹</button>
+    <button class="day-label" data-act="food-today"><b>${label}</b><span class="small">${fmtDate(day)}</span></button>
+    <button class="icon-btn" data-act="food-day" data-d="1" aria-label="Nächster Tag"${day >= todayISO() ? " disabled" : ""}>›</button></div>`;
+  if (!t) h += `<div class="alert info">Trag unter <b>Profil & Ziele</b> Alter, Größe und Gewicht ein – dann siehst du hier deine Tagesziele.</div>`;
+  const left = t ? Math.round(t.kcal - tot.kcal) : null;
+  h += `<div class="card"><div class="kcal-head"><div><div class="small">Kalorien</div><div class="kcal-big">${fmtNum(tot.kcal)}<span class="small"> ${t ? "/ " + fmtNum(t.kcal) : ""} kcal</span></div></div>
+      ${t ? `<div class="kcal-left ${left < 0 ? "over" : ""}">${left >= 0 ? `noch ${fmtNum(left)}` : `${fmtNum(-left)} drüber`}</div>` : ""}</div>
+      ${t ? `<div class="progress big"><div style="width:${Math.min(100, tot.kcal / t.kcal * 100)}%${left < 0 ? ";background:var(--warn)" : ""}"></div></div>` : ""}
+      ${macroBar("Eiweiß", tot.p, t && t.protein, "g")}${macroBar("Kohlenhydrate", tot.c, t && t.carbs, "g")}${macroBar("Fett", tot.f, t && t.fat, "g")}</div>`;
+  const quick = recentFoods();
+  if (quick.length) h += `<div class="small" style="font-weight:650;margin:4px 0 6px">Schnell eintragen</div>
+    <div class="chips">${quick.map(q => `<button class="chip" data-act="food-quick" data-name="${esc(q.name)}">＋ ${esc(q.name)} <span class="small">${fmtNum(q.kcal)}</span></button>`).join("")}</div>`;
+  h += `<details class="fold card" style="margin-top:0"${quick.length ? "" : " open"}><summary>Neue Mahlzeit eintragen</summary>
+    <form data-form="food" style="margin-top:8px">
+      <label class="field"><span>Was?</span><input type="text" name="name" placeholder="z. B. Haferflocken mit Milch" autocomplete="off"></label>
+      <div class="grid2">
+        <label class="field"><span>Kalorien (kcal)</span><input type="text" inputmode="decimal" name="kcal" placeholder="450"></label>
+        <label class="field"><span>Eiweiß (g)</span><input type="text" inputmode="decimal" name="p" placeholder="25"></label>
+        <label class="field"><span>Kohlenhydrate (g)</span><input type="text" inputmode="decimal" name="c" placeholder="optional"></label>
+        <label class="field"><span>Fett (g)</span><input type="text" inputmode="decimal" name="f" placeholder="optional"></label>
+      </div>
+      <button class="btn primary block" type="submit">Eintragen</button></form></details>`;
+  h += `<h2>Mahlzeiten</h2>`;
+  h += entries.length ? `<div class="card">${entries.map(e => `<div class="list-row"><div class="grow"><b>${esc(e.name)}</b>
+      <div class="small">${fmtNum(e.kcal)} kcal · ${fmtNum(e.p)} g Eiweiß${e.c ? ` · ${fmtNum(e.c)} g KH` : ""}${e.f ? ` · ${fmtNum(e.f)} g Fett` : ""}</div></div>
+      <button class="icon-btn" data-act="food-del" data-id="${e.id}" aria-label="${esc(e.name)} löschen">✕</button></div>`).join("")}</div>`
+    : `<p class="small">Noch nichts eingetragen.</p>`;
+  const week = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = shiftDay(todayISO(), -i);
+    week.push({ l: `${DAYS[weekdayIndex(new Date(d + "T12:00:00"))].slice(0, 2)} ${fmtDate(d).slice(0, 6)}`, v: dayTotals(d).kcal });
+  }
+  const logged = week.filter(w => w.v > 0);
+  h += `<h2>Letzte 7 Tage</h2><div class="card">${barsHtml(week, { ref: t ? Math.round(t.kcal) : 0 })}
+    <p class="small" style="margin:8px 0 0">${logged.length ? `Ø ${fmtNum(logged.reduce((n, w) => n + w.v, 0) / logged.length)} kcal an ${logged.length} eingetragenen Tagen` : "Noch keine Einträge diese Woche."}${t ? ` · Strich = Ziel ${fmtNum(t.kcal)} kcal` : ""}</p></div>`;
+  return h;
+}
+
+// ======================================================================
 // Mehr
 // ======================================================================
 function pageMore() {
@@ -448,6 +569,7 @@ function pageMore() {
   return `<div class="card menu">
     ${item("create", "➕", "Workout erstellen", "Übungen vorschlagen lassen")}
     ${item("atlas", "🫀", "Übungen & Muskelatlas", "Bibliothek, eigene Übungen")}
+    ${item("food", "🍽️", "Ernährungstagebuch", "Kalorien & Eiweiß pro Tag")}
     ${item("profile", "👤", "Profil & Ziele", "Kalorien- und Makro-Richtwerte")}
     ${item("data", "💾", "Daten & Backup", "Sichern, Import vom PC")}
   </div>
@@ -458,12 +580,6 @@ function pageMore() {
 // ======================================================================
 // Übungen & Muskelatlas
 // ======================================================================
-function bodySvg(parts, primary, secondary) {
-  const color = g => primary.includes(g) ? "#d92727" : secondary.includes(g) ? "#f39a9a" : "#d8dedb";
-  const shapes = parts.map(([g, d]) => `<path d="${d}" fill="${color(g)}"><title>${g}</title></path>`).join("");
-  return `<svg viewBox="0 0 300 370" xmlns="http://www.w3.org/2000/svg"><rect width="300" height="370" rx="18" fill="#fbfcfb"/>
-    <g stroke="#8d7770" stroke-width="2">${BODY}${shapes}</g></svg>`;
-}
 
 function pageAtlas() {
   const a = ui.atlas;
@@ -621,6 +737,102 @@ async function handleImport(file) {
 }
 
 // ======================================================================
+// Motivation: Rekorde, Serie, Kalender, Statistik
+// ======================================================================
+function bestByExercise() {
+  const best = {};
+  for (const s of allSets()) {
+    const b = best[s.exercise] = best[s.exercise] || { w: 0, e: 0, r: 0 };
+    b.w = Math.max(b.w, s.weight); b.e = Math.max(b.e, s.weight * (1 + s.reps / 30)); b.r = Math.max(b.r, s.reps);
+  }
+  return best;
+}
+
+function celebrate(title, lines) {
+  const ov = document.createElement("div");
+  ov.className = "celebrate";
+  const colors = ["#16845b", "#f2b705", "#d92727", "#5b5bd6", "#2fa874"];
+  let conf = "";
+  for (let i = 0; i < 40; i++) conf += `<i style="left:${Math.random() * 100}%;background:${colors[i % 5]};animation-delay:${(Math.random() * 0.6).toFixed(2)}s;animation-duration:${(1.6 + Math.random()).toFixed(2)}s"></i>`;
+  ov.innerHTML = `<div class="confetti">${conf}</div><div class="celebrate-card" role="dialog" aria-label="${esc(title)}">
+    <div style="font-size:52px;line-height:1">🏆</div><h2 style="margin:8px 0">${esc(title)}</h2>
+    ${lines.map(l => `<p style="margin:4px 0">${esc(l)}</p>`).join("")}
+    <button class="btn primary block" style="margin-top:14px">Weiter so!</button></div>`;
+  ov.addEventListener("click", () => ov.remove());
+  document.body.appendChild(ov);
+  if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
+}
+
+const weekStartISO = d => toISO(new Date(d.getFullYear(), d.getMonth(), d.getDate() - weekdayIndex(d)));
+function weekStreak() {
+  const target = parseInt(DB.profile.weekly_target, 10) || 3;
+  const perWeek = {};
+  for (const l of DB.logs) {
+    if (!l.performed_on) continue;
+    const k = weekStartISO(new Date(l.performed_on + "T12:00:00"));
+    perWeek[k] = (perWeek[k] || 0) + 1;
+  }
+  let d = new Date(), streak = 0;
+  if ((perWeek[weekStartISO(d)] || 0) >= target) streak++;
+  for (let i = 0; i < 520; i++) {
+    d = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 7);
+    if ((perWeek[weekStartISO(d)] || 0) >= target) streak++; else break;
+  }
+  return streak;
+}
+
+function calendarHtml(weeks = 12) {
+  const perDay = {};
+  for (const l of DB.logs) if (l.performed_on) perDay[l.performed_on] = (perDay[l.performed_on] || 0) + l.sets.length;
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - weekdayIndex(today) - (weeks - 1) * 7);
+  let cells = "", count = 0;
+  for (let wk = 0; wk < weeks; wk++) for (let dd = 0; dd < 7; dd++) {
+    const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + wk * 7 + dd);
+    const iso = toISO(day), n = perDay[iso] || 0, future = day > today;
+    if (n && iso >= toISO(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 27))) count++;
+    const lvl = future ? "f" : !n ? 0 : n < 8 ? 1 : n < 16 ? 2 : 3;
+    cells += `<span class="cal c${lvl}${iso === toISO(today) ? " today" : ""}" style="grid-column:${wk + 2};grid-row:${dd + 1}" title="${fmtDate(iso)}${n ? ` · ${n} Sätze` : ""}"></span>`;
+  }
+  const labels = ["Mo", "", "Mi", "", "Fr", "", "So"].map((l, i) => `<span class="cal-l" style="grid-row:${i + 1}">${l}</span>`).join("");
+  return `<div class="calendar" style="grid-template-columns:22px repeat(${weeks},1fr)" role="img" aria-label="Trainingskalender der letzten ${weeks} Wochen">${labels}${cells}</div>
+    <div class="small" style="display:flex;justify-content:space-between;margin-top:6px"><span>${count} Trainingstage in den letzten 4 Wochen</span>
+    <span class="cal-legend">weniger <span class="cal c1"></span><span class="cal c2"></span><span class="cal c3"></span> mehr</span></div>`;
+}
+
+function barsHtml(rows, opts = {}) {
+  const max = Math.max(opts.ref || 0, ...rows.map(r => r.v), 1);
+  return `<div class="hbars">${rows.map(r => `<div class="hb-row"><span class="hb-l">${esc(r.l)}</span>
+    <span class="hb-track">${opts.ref ? `<span class="hb-ref" style="left:${opts.ref / max * 100}%"></span>` : ""}<span class="hb-bar" style="width:${r.v / max * 100}%"></span></span>
+    <span class="hb-v">${fmtNum(r.v, opts.digits || 0)}</span></div>`).join("")}</div>`;
+}
+
+function statsHtml() {
+  const today = new Date(), from7 = toISO(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6));
+  const perGroup = {};
+  GROUPS.forEach(g => { perGroup[g] = 0; });
+  for (const s of allSets()) {
+    if ((s.performed_on || "") < from7) continue;
+    const prim = (MUSCLE_MAP[s.exercise] || [[]])[0];
+    prim.forEach(g => { if (g in perGroup) perGroup[g]++; });
+  }
+  const target = parseInt(DB.profile.weekly_target, 10) || 3;
+  const weeks = [];
+  for (let i = 7; i >= 0; i--) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i * 7);
+    const ws = weekStartISO(d), we = toISO(new Date(d.getFullYear(), d.getMonth(), d.getDate() - weekdayIndex(d) + 6));
+    weeks.push({ l: i === 0 ? "Diese Woche" : `ab ${fmtDate(ws).slice(0, 6)}`, v: DB.logs.filter(l => l.performed_on >= ws && l.performed_on <= we).length });
+  }
+  return `<div class="card"><b>Sätze pro Muskelgruppe – letzte 7 Tage</b>
+      <p class="small" style="margin:2px 0 10px">Richtwert für Muskelaufbau: etwa 10–20 Sätze pro Woche (Strich = 10).</p>
+      ${barsHtml(GROUPS.map(g => ({ l: g, v: perGroup[g] })), { ref: 10 })}</div>
+    <div class="card"><b>Trainings pro Woche</b>
+      <p class="small" style="margin:2px 0 10px">Dein Ziel: ${target} pro Woche (Strich).</p>
+      ${barsHtml(weeks, { ref: target })}</div>
+    <div class="card"><b>Trainingskalender</b><div style="margin-top:10px">${calendarHtml(12)}</div></div>`;
+}
+
+// ======================================================================
 // Aktionen (Klicks)
 // ======================================================================
 const ACTIONS = {
@@ -641,10 +853,48 @@ const ACTIONS = {
   "rest-preset": el => { DB.meta.rest_seconds = Number(el.dataset.s); saveData();
     document.querySelectorAll('[data-act="rest-preset"]').forEach(b => b.classList.toggle("on", b === el)); },
   "rest-start": () => restStart(DB.meta.rest_seconds || 90),
+  step: el => {
+    const row = el.closest("[data-key]"), key = row.dataset.key;
+    const inp = row.querySelector(`[name="${el.dataset.f}_${key}"]`);
+    const base = parseNum(inp.value || inp.placeholder);
+    const val = Math.max(0, Math.round((base + Number(el.dataset.d)) * 10) / 10);
+    inp.value = el.dataset.f === "w" ? fmtKg(val) : String(Math.round(val));
+    saveTrackDraft();
+  },
+  "set-done": el => {
+    const row = el.closest("[data-key]"), key = row.dataset.key;
+    const flag = row.querySelector(`[name="d_${key}"]`);
+    const nowDone = flag.value !== "1";
+    flag.value = nowDone ? "1" : "";
+    row.classList.toggle("done", nowDone);
+    if (nowDone) {
+      for (const f of ["w", "r"]) {
+        const inp = row.querySelector(`[name="${f}_${key}"]`);
+        if (!inp.value.trim()) inp.value = inp.placeholder || "0";
+      }
+      const rows = [...document.querySelectorAll("#trackForm [data-key]")];
+      if (rows.some(r => !r.classList.contains("done"))) restStart(DB.meta.rest_seconds || 90);
+      else { ACTIONS["rest-stop"](); toast("Alle Sätze erledigt – jetzt speichern! 💪"); }
+      if (navigator.vibrate) navigator.vibrate(30);
+    }
+    saveTrackDraft();
+  },
   "rest-plus": () => { rest.end = Math.max(rest.end, Date.now()) + 15000; clearInterval(rest.timer); $("#restTimer").classList.remove("done"); rest.timer = setInterval(restTick, 250); restTick(); },
   "rest-minus": () => { rest.end -= 15000; restTick(); },
   "rest-stop": () => { clearInterval(rest.timer); rest.end = 0; $("#restTimer").hidden = true; },
   "discard-draft": () => { if (confirm("Eingaben verwerfen und mit den Werten vom letzten Mal neu starten?")) { clearDraft(); render(); } },
+  "food-day": el => { ui.foodDate = shiftDay(ui.foodDate || todayISO(), Number(el.dataset.d)); render(); },
+  "food-today": () => { ui.foodDate = todayISO(); render(); },
+  "food-quick": el => {
+    const q = recentFoods().find(f => f.name === el.dataset.name); if (!q) return;
+    DB.food.push({ id: newId(), date: ui.foodDate || todayISO(), name: q.name, kcal: q.kcal, p: q.p, c: q.c, f: q.f });
+    saveData(); toast(`${q.name} eingetragen.`); render();
+  },
+  "food-del": el => {
+    const e = DB.food.find(x => x.id === Number(el.dataset.id)); if (!e) return;
+    if (!confirm(`„${e.name}“ löschen?`)) return;
+    DB.food = DB.food.filter(x => x.id !== e.id); saveData(); render();
+  },
   "progress-tab": el => { ui.progress.tab = el.dataset.tab; render(); },
   "delete-log": el => {
     if (!confirm("Diese Trainingseinheit wirklich löschen?")) return;
@@ -730,7 +980,8 @@ const FORMS = {
   "track-save": f => {
     const r = readTrackForm(f);
     const done = r.entries.filter(x => x.reps > 0);
-    if (!done.length) { toast("Bitte trage mindestens bei einem Satz Wiederholungen ein.", "error"); return; }
+    if (!done.length) { toast("Hake mindestens einen Satz mit ✓ ab (oder trage Wiederholungen ein).", "error"); return; }
+    const before = bestByExercise();
     DB.logs.push({ id: newId(), workout_day: `${r.w.day} · ${workoutLabel(r.w)}`, performed_on: r.date, notes: r.notes,
                    sets: done.map(x => Object.assign({ id: newId() }, x)) });
     if (saveData()) clearDraft();
@@ -738,6 +989,15 @@ const FORMS = {
     toast(`Training gespeichert: ${done.length} Sätze · ${fmtNum(vol)} kg Volumen. Stark! 💪`);
     ACTIONS["rest-stop"]();
     go("dashboard");
+    const after = bestByExercise(), prs = [];
+    for (const ex of uniq(done.map(x => x.exercise))) {
+      const b = before[ex], a = after[ex];
+      if (!b || !a) continue;
+      if (a.w > b.w) prs.push(`${ex}: ${fmtKg(a.w)} kg (vorher ${fmtKg(b.w)} kg)`);
+      else if (a.e > b.e + 0.05 && a.w > 0) prs.push(`${ex}: 1RM ≈ ${fmtNum(a.e, 1)} kg (vorher ${fmtNum(b.e, 1)} kg)`);
+      else if (a.w === 0 && b.w === 0 && a.r > b.r) prs.push(`${ex}: ${a.r} Wdh. (vorher ${b.r})`);
+    }
+    if (prs.length) celebrate("Neuer Rekord!", prs);
   },
   "edit-log": f => {
     const log = DB.logs.find(l => l.id === ui.progress.logId); if (!log) return;
@@ -751,6 +1011,15 @@ const FORMS = {
       return true;
     });
     saveData(); toast("Trainingseinheit aktualisiert."); render();
+  },
+  food: f => {
+    const fd = new FormData(f);
+    const name = (fd.get("name") || "").trim(), kcal = parseNum(fd.get("kcal"));
+    if (!name || kcal <= 0) { toast("Bitte Name und Kalorien eingeben.", "error"); return; }
+    DB.food.push({ id: newId(), date: ui.foodDate || todayISO(), name, kcal: Math.round(kcal),
+                   p: Math.round(parseNum(fd.get("p")) * 10) / 10, c: Math.round(parseNum(fd.get("c")) * 10) / 10,
+                   f: Math.round(parseNum(fd.get("f")) * 10) / 10 });
+    saveData(); toast(`${name} eingetragen.`); render();
   },
   bw: f => {
     const fd = new FormData(f);
@@ -845,8 +1114,9 @@ document.addEventListener("change", ev => {
     }).catch(() => {});
     // Neue Version aktiv -> einmal neu laden, damit sie sofort sichtbar ist
     let reloaded = false;
+    const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloaded || ui.page === "track") return;
+      if (!hadController || reloaded || ui.page === "track") return;
       reloaded = true; location.reload();
     });
   }

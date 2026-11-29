@@ -241,11 +241,63 @@ function holdSvg(type, p) {
 }
 
 function limb(points, cls) {
-  return `<polyline points="${points.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ")}" class="${cls}"/>`;
+  const pts = points.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
+  if (cls === "fig-far") return `<polyline points="${pts}" class="fig-far"/>`;
+  return `<polyline points="${pts}" class="fig-line"/><polyline points="${pts}" class="${cls}"/>`;
+}
+
+// Aktive Muskeln an der Figur (rot = Haupt, rosa = unterstützend)
+function mClass(g, M) {
+  if (!M) return null;
+  return M.primary.includes(g) ? "hot" : M.secondary.includes(g) ? "warm" : null;
+}
+function seg(p, q, f0, f1, n, off, w, c) {
+  const a = add(add(p, [(q[0] - p[0]) * f0, (q[1] - p[1]) * f0]), n);
+  const b = add(add(p, [(q[0] - p[0]) * f1, (q[1] - p[1]) * f1]), n);
+  const pts = `x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}"`;
+  return (c === "hot" ? `<line ${pts} class="m-glow" stroke-width="${w + 6}"/>` : "") + `<line ${pts} class="m-${c}" stroke-width="${w}"/>`;
+}
+function blob(p, r, c) {
+  return (c === "hot" ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r + 3}" class="m-glow-f"/>` : "") +
+    `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r}" class="m-${c}-f"/>`;
+}
+const angleOf = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
+function muscleOverlay(M, J) {
+  if (!M) return "";
+  const { hip, sh, el, kn, an, t } = J;
+  let o = "";
+  const tf = dir(t + 90, 1), tb = dir(t - 90, 1);
+  const sc = (v, k) => [v[0] * k, v[1] * k];
+  let c;
+  if ((c = mClass("Bauch", M))) o += seg(hip, sh, 0.12, 0.55, sc(tf, 3.5), 0, 6, c);
+  if ((c = mClass("Brust", M))) o += seg(hip, sh, 0.62, 0.9, sc(tf, 3.5), 0, 8, c);
+  if ((c = mClass("Rücken", M))) o += seg(hip, sh, 0.3, 0.92, sc(tb, 3.5), 0, 8, c);
+  if ((c = mClass("Gesäß", M))) o += blob(add(hip, sc(tb, 4)), 6.5, c);
+  if ((c = mClass("Beine", M))) {
+    const th = angleOf(hip, kn), shn = angleOf(kn, an);
+    o += seg(hip, kn, 0.15, 0.85, dir(th - 90, 3), 0, 6, c);
+    o += seg(hip, kn, 0.2, 0.8, dir(th + 90, 3), 0, 5, c);
+    o += seg(kn, an, 0.15, 0.6, dir(shn + 90, 2.5), 0, 5, c);
+  }
+  return o;
+}
+function muscleOverlayFront(M, cx, shY, hipY, sides) {
+  if (!M) return "";
+  let o = "", c;
+  if ((c = mClass("Brust", M))) [-8, 8].forEach(dx => { o += blob([cx + dx, shY + 12], 7, c); });
+  if ((c = mClass("Bauch", M))) o += seg([cx, hipY - 4], [cx, shY + 22], 0, 1, [0, 0], 0, 9, c);
+  if ((c = mClass("Rücken", M))) [-1, 1].forEach(s => { o += seg([cx + 10 * s, hipY - 12], [cx + 15 * s, shY + 8], 0, 1, [0, 0], 0, 5, c); });
+  for (const q of sides) {
+    if ((c = mClass("Schulter", M))) o += blob(q.sh, 6, c);
+    if ((c = mClass("Bizeps", M)) || (c = mClass("Trizeps", M))) o += seg(q.sh, q.el, 0.25, 0.85, [0, 0], 0, 5, c);
+    if ((c = mClass("Gesäß", M))) o += blob([q.hp[0] + 5 * q.s, q.hp[1] + 2], 6, c);
+    if ((c = mClass("Beine", M))) o += seg(q.hp, q.kn, 0.15, 0.85, [0, 0], 0, 6, c);
+  }
+  return o;
 }
 
 /** Zeichnet die Figur für eine Pose (inkl. Gerät) */
-function figureSvg(def, P) {
+function figureSvg(def, P, M) {
   const fd = "fd" in def.A ? P.fd : (def.fd || 0);
   let back = "", body = "", front = "";
   const footTip = ankle => add(ankle, dir(fd, SEG.foot));
@@ -271,7 +323,7 @@ function figureSvg(def, P) {
     }
     body = `<polygon points="${cx - 17},${shY + 2} ${cx + 17},${shY + 2} ${cx + 9},${hipY} ${cx - 9},${hipY}" class="fig-torso"/>` + body;
     body += `<line x1="${cx}" y1="${shY}" x2="${cx}" y2="${shY - 6}" class="fig"/><circle cx="${cx}" cy="${shY - SEG.neck}" r="${SEG.head}" class="fig-head"/>`;
-    return back + body + front;
+    return back + body + muscleOverlayFront(M, cx, shY, hipY, sides) + front;
   }
   const hip = P.hip, sh = add(hip, dir(P.t, SEG.torso));
   const head = add(sh, dir(P.t, SEG.neck));
@@ -284,9 +336,16 @@ function figureSvg(def, P) {
   back += limb([add(hip, off), add(kn, off), add(an, off), add(footTip(an), off)], "fig-far");
   back += limb([add(sh, off), add(el, off), add(wr, off)], "fig-far");
   body += limb([hip, kn, an, footTip(an)], "fig");
-  body += `<line x1="${hip[0]}" y1="${hip[1]}" x2="${sh[0]}" y2="${sh[1]}" class="fig fig-thick"/>`;
+  body += `<line x1="${hip[0]}" y1="${hip[1]}" x2="${sh[0]}" y2="${sh[1]}" class="fig-line fig-thick-line"/><line x1="${hip[0]}" y1="${hip[1]}" x2="${sh[0]}" y2="${sh[1]}" class="fig fig-thick"/>`;
   body += `<circle cx="${head[0]}" cy="${head[1]}" r="${SEG.head}" class="fig-head"/>`;
+  const ov = muscleOverlay(M, { hip, sh, el, kn, an, t: P.t });
   front += limb([sh, el, wr], "fig");
+  const ua = angleOf(sh, el);
+  const armOv = M ? ((mClass("Bizeps", M) ? seg(sh, el, 0.25, 0.85, dir(ua - 90, 2.5), 0, 5, mClass("Bizeps", M)) : "") +
+    (mClass("Trizeps", M) ? seg(sh, el, 0.2, 0.85, dir(ua + 90, 2.5), 0, 5, mClass("Trizeps", M)) : "") +
+    (mClass("Schulter", M) ? blob(sh, 6, mClass("Schulter", M)) : "")) : "";
+  body += ov;
+  front += armOv;
   if (def.foot === "pad") front += `<circle cx="${an[0]}" cy="${an[1]}" r="6" class="eq-plate"/>`;
   if (def.foot === "plate") {
     const pd = P.t + 90 - 180;
@@ -302,7 +361,14 @@ function animSvg(name) {
   if (!def) return "";
   const floor = def.noFloor ? "" : `<line x1="0" y1="${FLOOR + 1}" x2="240" y2="${FLOOR + 1}" class="floor"/>`;
   return `<svg viewBox="0 0 240 200" class="anim-svg" role="img" aria-label="Animation: ${esc(name)}">
-    ${floor}<g class="anim-eq">${def.eq || ""}</g><g data-fig>${figureSvg(def, lerpPose(def.A, def.B, 0))}</g></svg>`;
+    <rect width="240" height="200" fill="url(#animBg)"/>
+    ${def.noFloor ? "" : `<ellipse cx="120" cy="${FLOOR + 2}" rx="70" ry="5" class="floor-shadow"/>`}
+    ${floor}<g class="anim-eq">${def.eq || ""}</g><g data-fig>${figureSvg(def, lerpPose(def.A, def.B, 0), musclesOf(name))}</g></svg>`;
+}
+
+function musclesOf(name) {
+  const m = (typeof MUSCLE_MAP !== "undefined" && MUSCLE_MAP && MUSCLE_MAP[name]) || BASE_MAP[name];
+  return m ? { primary: m[0], secondary: m[1] } : null;
 }
 
 // ---------------- Abspielen ----------------
@@ -324,12 +390,13 @@ function startAnim(el) {
   const name = el.dataset.anim, def = ANIMS[name];
   if (!def || running.has(el)) return;
   const g = el.querySelector("[data-fig]");
+  const M = musclesOf(name);
   const t0 = performance.now();
   const step = now => {
     if (!el.isConnected) { running.delete(el); return; }
     let k = phase(now - t0);
     if (reduceMotion()) k = k > 0.5 ? 1 : 0;
-    g.innerHTML = figureSvg(def, lerpPose(def.A, def.B, k));
+    g.innerHTML = figureSvg(def, lerpPose(def.A, def.B, k), M);
     running.set(el, requestAnimationFrame(step));
   };
   running.set(el, requestAnimationFrame(step));
