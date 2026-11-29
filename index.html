@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GIO-Trainer</title>
+<meta name="description" content="GIO-Trainer – dein persönlicher Fitness-Coach auf dem iPhone">
+<meta name="theme-color" content="#f5f8f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101614" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GIO-Trainer">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="back" id="backBtn" data-act="back" hidden aria-label="Zurück">‹ Zurück</button>
+  <div class="topbar-title" id="pageTitle">GIO-Trainer</div>
+</header>
+
+<main id="main" tabindex="-1"></main>
+
+<div class="rest-timer" id="restTimer" hidden>
+  <button class="rt-btn" data-act="rest-minus" aria-label="15 Sekunden weniger">−15</button>
+  <div class="rt-time"><span class="rt-label">Pause</span><span id="restTime">1:30</span></div>
+  <button class="rt-btn" data-act="rest-plus" aria-label="15 Sekunden mehr">+15</button>
+  <button class="rt-btn rt-stop" data-act="rest-stop" aria-label="Pause beenden">✕</button>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<nav class="tabbar" id="tabbar">
+  <button data-act="nav" data-page="dashboard"><span class="ti">🏠</span><span>Start</span></button>
+  <button data-act="nav" data-page="plan"><span class="ti">📅</span><span>Plan</span></button>
+  <button data-act="nav" data-page="track"><span class="ti">🏋️</span><span>Training</span></button>
+  <button data-act="nav" data-page="progress"><span class="ti">📈</span><span>Fortschritt</span></button>
+  <button data-act="nav" data-page="more"><span class="ti">☰</span><span>Mehr</span></button>
+</nav>
+
+<noscript><p style="padding:20px">Bitte JavaScript aktivieren, damit der GIO-Trainer funktioniert.</p></noscript>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

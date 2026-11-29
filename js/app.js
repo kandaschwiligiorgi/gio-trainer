@@ -1,0 +1,825 @@
+/* GIO-Trainer 2.0 – iPhone-App (Oberfläche) */
+"use strict";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s === null || s === undefined ? "" : s)
+  .replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const opt = (value, label, sel) => `<option value="${esc(value)}"${sel ? " selected" : ""}>${esc(label === undefined ? value : label)}</option>`;
+const isStandalone = () => window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+
+const ui = {
+  page: "dashboard",
+  create: null,              // {day, level, duration, groups, free, preview}
+  trackId: null,
+  progress: { tab: "ex", exercise: null, logId: null },
+  atlas: { tab: "atlas", exercise: "Latzug zur Brust", filter: [] },
+};
+
+const PAGES = {
+  dashboard: { title: "GIO-Trainer", tab: "dashboard", render: pageDashboard },
+  plan:      { title: "Mein Wochenplan", tab: "plan", render: pagePlan },
+  create:    { title: "Workout erstellen", tab: "plan", back: "plan", render: pageCreate },
+  track:     { title: "Training tracken", tab: "track", render: pageTrack },
+  progress:  { title: "Dein Fortschritt", tab: "progress", render: pageProgress },
+  more:      { title: "Mehr", tab: "more", render: pageMore },
+  atlas:     { title: "Übungen & Muskelatlas", tab: "more", back: "more", render: pageAtlas },
+  profile:   { title: "Profil & Ziele", tab: "more", back: "more", render: pageProfile },
+  data:      { title: "Daten & Backup", tab: "more", back: "more", render: pageData },
+};
+
+let LIB, MUSCLE_MAP, CUSTOMS;
+
+function go(page) {
+  ui.page = PAGES[page] ? page : "dashboard";
+  try { sessionStorage.setItem("gio-page", ui.page); } catch (e) { /* egal */ }
+  render();
+  window.scrollTo(0, 0);
+}
+
+function render() {
+  ({ lib: LIB, mmap: MUSCLE_MAP, customs: CUSTOMS } = loadLibrary());
+  const p = PAGES[ui.page];
+  $("#pageTitle").textContent = p.title;
+  const back = $("#backBtn");
+  back.hidden = !p.back;
+  document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.page === p.tab));
+  const main = $("#main");
+  main.innerHTML = p.render();
+  bindCharts(main);
+  if (ui.page === "track") bindTrack();
+}
+
+// ---------------- Toast ----------------
+let toastTimer;
+function toast(msg, kind) {
+  const t = $("#toast");
+  t.textContent = msg; t.className = "toast" + (kind === "error" ? " error" : ""); t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, kind === "error" ? 6000 : 3200);
+}
+
+// ======================================================================
+// Dashboard
+// ======================================================================
+function pageDashboard() {
+  const p = DB.profile;
+  const hello = p.name ? `Hallo, ${esc(p.name)} 👋` : "Dein Training. Dein Fortschritt.";
+  const workouts = getWorkouts();
+  const now = new Date();
+  const weekStart = toISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekdayIndex(now)));
+  const logCount = DB.logs.length;
+  const weekCount = DB.logs.filter(l => (l.performed_on || "") >= weekStart).length;
+  const target = parseInt(p.weekly_target, 10) || 3;
+  const recent = sortedLogsDesc().slice(0, 5);
+  const today = todayName();
+
+  let h = `<div class="hero"><div class="kicker">GIO-Trainer · Personal Fitness</div>
+    <div class="hero-title">${hello}</div>
+    <div class="sub">Plane deine Trainingstage, tracke jeden Satz und behalte deine Entwicklung im Blick.</div></div>`;
+
+  if (!isStandalone() && !DB.meta.hide_install) {
+    h += `<div class="alert info"><b>Als App installieren:</b> In Safari unten auf <b>Teilen</b> <span aria-hidden="true">⬆︎</span> tippen,
+      dann <b>„Zum Home-Bildschirm“</b>. Danach startet der GIO-Trainer mit eigenem Icon und funktioniert auch offline.
+      <div style="margin-top:8px"><button class="btn sm" data-act="hide-install">Ausblenden</button></div></div>`;
+  }
+  if (!workouts.length && !logCount && !DB.meta.v04_imported && !DB.meta.db_restored) {
+    h += `<div class="alert ok"><b>Daten vom PC übernehmen?</b><br>Deinen Wochenplan, Trainings und dein Profil aus der PC-Version kannst du unter „Daten & Backup“ importieren.
+      <div style="margin-top:8px"><button class="btn sm primary" data-act="nav" data-page="data">📥 Zu Daten & Backup</button></div></div>`;
+  }
+  const lastBackup = DB.meta.last_backup;
+  if (logCount >= 3 && (!lastBackup || (Date.now() - new Date(lastBackup).getTime()) > 14 * 864e5)) {
+    h += `<div class="alert warn">💾 Dein letztes Backup ist ${lastBackup ? "über 2 Wochen alt" : "noch nicht erstellt"}.
+      <div style="margin-top:8px"><button class="btn sm" data-act="backup-json">Jetzt sichern</button></div></div>`;
+  }
+
+  h += `<div class="metrics">
+    ${metric("Workouts gesamt", logCount)}
+    ${metric("Diese Woche", `${weekCount} / ${target}`)}
+    ${metric("Geplante Tage", workouts.length)}
+    ${metric("Trainingsziel", esc(p.goal.replace(" und ", " & ")), true)}
+  </div>
+  <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${target}" aria-valuenow="${weekCount}"><div style="width:${Math.min(100, weekCount / Math.max(1, target) * 100)}%"></div></div>
+  <div class="small">Wochenziel: ${weekCount} von ${target} Einheiten</div>`;
+
+  h += `<h2>Deine Woche</h2>`;
+  if (workouts.length) {
+    for (const w of workouts) {
+      const isToday = w.day === today;
+      h += `<div class="card tap" data-act="start-workout" data-id="${w.id}">
+        <div class="kicker">${esc(w.day)} ${isToday ? '<span class="badge">HEUTE</span>' : ""}</div>
+        <h3 style="margin:5px 0 2px">${esc(workoutLabel(w))}</h3>
+        <div class="small">${w.exercises.length} Übungen · ${esc(w.duration)}</div></div>`;
+    }
+  } else {
+    h += `<div class="alert info">Dein Wochenplan ist noch leer.</div>`;
+  }
+  h += `<div class="btn-row">
+    <button class="btn primary" data-act="nav" data-page="create">Workout planen</button>
+    <button class="btn" data-act="nav" data-page="track">Training starten</button></div>`;
+
+  h += `<h2>Letzte Workouts</h2>`;
+  if (recent.length) {
+    for (const r of recent) {
+      const vol = r.sets.reduce((n, s) => n + s.weight * s.reps, 0);
+      h += `<div class="card"><div class="kicker">${fmtDate(r.performed_on)}</div>
+        <b>${esc(r.workout_day || "Training")}</b>
+        <div class="small">${r.sets.length} Sätze · ${fmtNum(vol)} kg Volumen</div></div>`;
+    }
+  } else {
+    h += `<div class="small">Noch keine Einheit protokolliert.</div>`;
+  }
+  h += `<p class="small" style="margin-top:18px">Tipp: Für Fettabbau und Muskelerhalt sind regelmäßiges Krafttraining, ein moderates Kaloriendefizit und ausreichend Protein entscheidend.</p>`;
+  return h;
+}
+
+function metric(label, value, small, delta) {
+  return `<div class="metric"><div class="m-label">${label}</div><div class="m-value${small ? " sm" : ""}">${value}</div>${delta ? `<div class="m-delta">${delta}</div>` : ""}</div>`;
+}
+
+// ======================================================================
+// Workout erstellen
+// ======================================================================
+function pageCreate() {
+  const c = ui.create || { day: todayName(), level: LEVELS.includes(DB.profile.level) ? DB.profile.level : "Fortgeschritten",
+                           duration: DURATIONS[1], groups: [], free: "", preview: null };
+  ui.create = c;
+  let h = `<p class="muted" style="margin-top:0">Wähle Tag und Muskelgruppen – GIO schlägt passende Übungen vor. Du kannst die Auswahl anpassen.</p>
+  <form data-form="create-suggest" class="card">
+    <label class="field"><span>Trainingstag</span><select name="day">${DAYS.map(d => opt(d, d, d === c.day)).join("")}</select></label>
+    <div class="field"><span class="small" style="font-weight:650;display:block;margin-bottom:6px">Muskelgruppen</span>
+      <div class="chips">${Object.keys(LIB).map(g => `<label class="chip"><input type="checkbox" name="groups" value="${esc(g)}"${c.groups.includes(g) ? " checked" : ""}><span>${esc(g)}</span></label>`).join("")}</div></div>
+    <label class="field"><span>…oder frei eingeben</span><input type="text" name="free" value="${esc(c.free)}" placeholder="z. B. Push, Beine und Bauch" autocomplete="off"></label>
+    <div class="grid2">
+      <label class="field"><span>Trainingslevel</span><select name="level">${LEVELS.map(l => opt(l, l, l === c.level)).join("")}</select></label>
+      <label class="field"><span>Trainingsdauer</span><select name="duration">${DURATIONS.map(d => opt(d, d.replace(" Minuten", " Min."), d === c.duration)).join("")}</select></label>
+    </div>
+    <button class="btn primary block" type="submit">✨ Übungen vorschlagen</button>
+  </form>`;
+  const pv = c.preview;
+  if (pv) {
+    h += `<h2>${esc(pv.day)} · ${esc(pv.groups.join(" + "))}</h2>
+      <div class="small" style="margin:-4px 0 10px">${esc(pv.level)} · ${esc(pv.duration)} · Häkchen = kommt in den Plan</div>`;
+    if (DB.workouts.some(w => w.day === pv.day))
+      h += `<div class="alert warn">Für ${esc(pv.day)} gibt es schon ein Workout – es wird beim Speichern ersetzt.</div>`;
+    h += `<form data-form="create-save" class="card">`;
+    let current = null;
+    pv.items.forEach((it, i) => {
+      if (it.muscle !== current) {
+        current = it.muscle;
+        h += `<div class="kicker" style="margin-top:${i ? 14 : 0}px">${esc(current)}</div>`;
+      }
+      h += `<label class="check-row"><input type="checkbox" name="item" value="${i}"${it.def ? " checked" : ""}>
+        <div><b>${esc(it.name)}</b><div class="small">${it.sets} Sätze × ${esc(it.reps)} · ${esc(it.tag)}</div></div></label>`;
+    });
+    h += `<button class="btn primary block" type="submit" style="margin-top:12px">💾 In meinen Wochenplan speichern</button></form>`;
+  }
+  return h;
+}
+
+// ======================================================================
+// Wochenplan
+// ======================================================================
+function pagePlan() {
+  const workouts = getWorkouts();
+  let h = `<button class="btn primary block" data-act="new-workout" style="margin-bottom:14px">➕ Workout erstellen</button>`;
+  if (!workouts.length) return h + `<div class="empty"><div class="big">📅</div>Noch keine Workouts geplant.</div>`;
+  const allNames = uniq(Object.values(LIB).flatMap(v => v.map(x => x[0]))).sort((a, b) => a.localeCompare(b, "de"));
+  for (const w of workouts) {
+    h += `<div class="card"><div class="card-head"><div><div class="kicker">${esc(w.day)}${w.day === todayName() ? ' <span class="badge">HEUTE</span>' : ""}</div>
+      <h3 style="margin-top:3px">${esc(workoutLabel(w))}</h3></div>
+      <button class="btn sm" data-act="start-workout" data-id="${w.id}">▶︎ Start</button></div>
+      <div class="small" style="margin:2px 0 6px">${esc(w.level)} · ${esc(w.duration)}</div>`;
+    if (!w.exercises.length) h += `<div class="small">Noch keine Übungen.</div>`;
+    for (const e of w.exercises) {
+      h += `<div class="list-row"><div class="grow"><b>${esc(e.name)}</b><div class="small">${esc(e.muscle)} · ${e.sets} Sätze × ${esc(e.reps)}</div></div>
+        <button class="icon-btn" data-act="remove-ex" data-wid="${w.id}" data-id="${e.id}" aria-label="${esc(e.name)} entfernen">✕</button></div>`;
+    }
+    h += `<details class="fold"><summary>Übung hinzufügen</summary>
+      <form data-form="add-ex" data-wid="${w.id}" style="margin-top:8px">
+        <label class="field"><span>Aus Bibliothek</span><select name="lib">${opt("", "– eigene eingeben –")}${allNames.map(n => opt(n)).join("")}</select></label>
+        <label class="field"><span>…oder eigener Name</span><input type="text" name="own" autocomplete="off"></label>
+        <label class="field"><span>Muskelgruppe (bei eigenem Namen)</span><select name="muscle">${Object.keys(LIB).map(g => opt(g)).join("")}</select></label>
+        <div class="grid2">
+          <label class="field"><span>Sätze</span><input type="number" name="sets" min="1" max="10" value="3" inputmode="numeric"></label>
+          <label class="field"><span>Wdh. / Dauer</span><input type="text" name="reps" value="8–12"></label>
+        </div>
+        <button class="btn primary block" type="submit">Hinzufügen</button>
+      </form></details>
+      <details class="fold"><summary>Tag löschen</summary>
+        <button class="btn danger block" data-act="delete-day" data-id="${w.id}" style="margin-top:8px">🗑 ${esc(w.day)} komplett entfernen</button>
+      </details></div>`;
+  }
+  return h;
+}
+
+// ======================================================================
+// Training tracken (+ Pausen-Timer)
+// ======================================================================
+function pageTrack() {
+  const workouts = getWorkouts();
+  if (!workouts.length) return `<div class="empty"><div class="big">🏋️</div>Erstelle zuerst ein Workout im Wochenplan.
+    <div style="margin-top:14px"><button class="btn primary" data-act="new-workout">➕ Workout erstellen</button></div></div>`;
+  const draft = loadDraft();
+  if (!workouts.some(w => w.id === ui.trackId)) {
+    ui.trackId = draft && workouts.some(w => w.id === draft.workoutId) ? draft.workoutId
+      : (workouts.find(w => w.day === todayName()) || workouts[0]).id;
+  }
+  const w = workouts.find(x => x.id === ui.trackId);
+  const d = draft && draft.workoutId === w.id ? draft : null;
+  const rest = DB.meta.rest_seconds || 90;
+
+  let h = `<label class="field"><span>Workout auswählen</span><select data-change="track-workout">${workouts.map(x =>
+    opt(x.id, `${x.day} · ${workoutLabel(x)}`, x.id === w.id)).join("")}</select></label>`;
+  if (!w.exercises.length) return h + `<div class="alert warn">Dieses Workout hat keine Übungen. Füge im Wochenplan welche hinzu.</div>`;
+  if (d) h += `<div class="alert info">Entwurf wiederhergestellt – deine Eingaben von vorhin sind noch da.</div>`;
+  h += `<div class="rest-presets"><span class="small">Pausenzeit:</span>${[60, 90, 120, 180].map(s =>
+    `<button class="chip${s === rest ? " on" : ""}" data-act="rest-preset" data-s="${s}">${s} s</button>`).join("")}</div>
+    <p class="small" style="margin-top:-4px">Vorausgefüllt mit den Werten deiner letzten Einheit. Sätze mit 0 Wdh. werden nicht gespeichert. ⏱ startet die Pause.</p>
+    <form data-form="track-save" id="trackForm">
+    <label class="field"><span>Trainingsdatum</span><input type="date" name="date" value="${esc(d ? d.date : todayISO())}" max="2100-12-31"></label>`;
+  w.exercises.forEach((e, idx) => {
+    h += `<div class="card"><b>${esc(e.name)}</b> <span class="small">· Ziel ${e.sets} × ${esc(e.reps)}</span>`;
+    for (let sn = 1; sn <= (parseInt(e.sets, 10) || 1); sn++) {
+      const key = `${idx}_${sn}`;
+      let [pw, pr] = lastSetValues(e.name, sn);
+      if (d && d.values[key]) [pw, pr] = d.values[key];
+      h += `<div class="set-row">
+        <div class="set-no">Satz ${sn}</div>
+        <label><span>kg</span><input type="text" inputmode="decimal" name="w_${key}" value="${esc(fmtKg(pw))}" autocomplete="off"></label>
+        <label><span>Wdh.</span><input type="text" inputmode="numeric" pattern="[0-9]*" name="r_${key}" value="${pr}" autocomplete="off"></label>
+        <button type="button" class="icon-btn" data-act="rest-start" aria-label="Pause starten">⏱</button></div>`;
+    }
+    h += `</div>`;
+  });
+  h += `<label class="field"><span>Notizen (optional)</span><textarea name="notes" placeholder="z. B. Energie, Technik, Bestleistung …">${esc(d ? d.notes : "")}</textarea></label>
+    <button class="btn primary block" type="submit">✅ Training speichern</button>
+    ${d ? '<button class="btn block" type="button" data-act="discard-draft" style="margin-top:10px">Entwurf verwerfen</button>' : ""}
+    </form>`;
+  return h;
+}
+
+function readTrackForm(form) {
+  const w = DB.workouts.find(x => x.id === ui.trackId);
+  const fd = new FormData(form);
+  const values = {}, entries = [];
+  w.exercises.forEach((e, idx) => {
+    for (let sn = 1; sn <= (parseInt(e.sets, 10) || 1); sn++) {
+      const key = `${idx}_${sn}`;
+      const wt = Math.max(0, parseNum(fd.get("w_" + key)));
+      const rp = Math.max(0, parseInt(parseNum(fd.get("r_" + key)), 10) || 0);
+      values[key] = [wt, rp];
+      entries.push({ exercise: e.name, set_no: sn, weight: wt, reps: rp });
+    }
+  });
+  return { w, date: fd.get("date") || todayISO(), notes: fd.get("notes") || "", values, entries };
+}
+
+function bindTrack() {
+  const form = $("#trackForm"); if (!form) return;
+  let t;
+  form.addEventListener("input", () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const r = readTrackForm(form);
+      saveDraft({ workoutId: r.w.id, date: r.date, notes: r.notes, values: r.values, saved_at: Date.now() });
+    }, 300);
+  });
+  form.querySelectorAll('input[inputmode]').forEach(inp => inp.addEventListener("focus", () => inp.select()));
+}
+
+// Pausen-Timer
+const rest = { end: 0, timer: null, audio: null };
+function restStart(seconds) {
+  try {
+    rest.audio = rest.audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (rest.audio.state === "suspended") rest.audio.resume();
+  } catch (e) { rest.audio = null; }
+  rest.end = Date.now() + seconds * 1000;
+  $("#restTimer").hidden = false;
+  $("#restTimer").classList.remove("done");
+  clearInterval(rest.timer);
+  rest.timer = setInterval(restTick, 250);
+  restTick();
+}
+function restTick() {
+  const left = Math.max(0, Math.round((rest.end - Date.now()) / 1000));
+  $("#restTime").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  if (left <= 0) {
+    clearInterval(rest.timer);
+    $("#restTimer").classList.add("done");
+    $("#restTime").textContent = "Los geht's!";
+    beep();
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    setTimeout(() => { if (Date.now() >= rest.end) $("#restTimer").hidden = true; }, 4000);
+  }
+}
+function beep() {
+  const ctx = rest.audio; if (!ctx) return;
+  try {
+    [0, 0.25, 0.5].forEach(offset => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+      const t0 = ctx.currentTime + offset;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+      o.start(t0); o.stop(t0 + 0.2);
+    });
+  } catch (e) { /* ohne Ton */ }
+}
+
+// ======================================================================
+// Fortschritt
+// ======================================================================
+function pageProgress() {
+  const logs = sortedLogsDesc();
+  if (!logs.length) return `<div class="empty"><div class="big">📈</div>Noch keine Trainingsdaten. Protokolliere dein erstes Workout, um Fortschritte zu sehen.
+    <div style="margin-top:14px"><button class="btn primary" data-act="nav" data-page="track">🏋️ Training tracken</button></div></div>`
+    + bodyweightBlock();
+  const sets = allSets();
+  const volume = sets.reduce((n, s) => n + s.weight * s.reps, 0);
+  const tab = ui.progress.tab;
+  let h = `<div class="metrics three">${metric("Einheiten", logs.length)}${metric("Sätze", sets.length)}${metric("Volumen", fmtNum(volume) + " kg", true)}</div>
+    <div class="seg">${[["ex", "Übung"], ["pr", "Rekorde"], ["bw", "Gewicht"], ["edit", "Bearbeiten"]].map(([k, l]) =>
+      `<button class="${tab === k ? "on" : ""}" data-act="progress-tab" data-tab="${k}">${l}</button>`).join("")}</div>`;
+
+  if (tab === "ex") {
+    if (!sets.length) return h + `<div class="small">Noch keine Sätze vorhanden.</div>`;
+    const choices = uniq(sets.map(s => s.exercise)).sort((a, b) => a.localeCompare(b, "de"));
+    if (!choices.includes(ui.progress.exercise)) ui.progress.exercise = choices[0];
+    const ex = ui.progress.exercise;
+    const sub = sets.filter(s => s.exercise === ex);
+    const byDate = {};
+    for (const s of sub) {
+      const e1 = s.weight * (1 + s.reps / 30);
+      const b = byDate[s.performed_on] = byDate[s.performed_on] || { w: 0, e: 0 };
+      b.w = Math.max(b.w, s.weight); b.e = Math.max(b.e, e1);
+    }
+    const dates = Object.keys(byDate).sort();
+    h += `<label class="field"><span>Übung auswählen</span><select data-change="progress-ex">${choices.map(c => opt(c, c, c === ex)).join("")}</select></label>
+      <div class="card">${lineChart("ex", [
+        { name: "Max. Gewicht", color: "var(--s1)", points: dates.map(x => ({ x, y: byDate[x].w })) },
+        { name: "Geschätztes 1RM", color: "var(--s2)", dash: true, points: dates.map(x => ({ x, y: Math.round(byDate[x].e * 10) / 10 })) },
+      ], { unit: "kg", width: chartWidth(), label: `Verlauf ${ex}` })}</div>
+      <div class="card"><table class="simple"><thead><tr><th>Datum</th><th class="num">Satz</th><th class="num">kg</th><th class="num">Wdh.</th></tr></thead><tbody>
+      ${sub.slice().reverse().map(s => `<tr><td>${fmtDate(s.performed_on)}</td><td class="num">${s.set_no}</td><td class="num">${fmtKg(s.weight)}</td><td class="num">${s.reps}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  } else if (tab === "pr") {
+    const byEx = {};
+    for (const s of sets) (byEx[s.exercise] = byEx[s.exercise] || []).push(s);
+    const names = Object.keys(byEx).sort((a, b) => a.localeCompare(b, "de"));
+    for (const n of names) {
+      const g = byEx[n], weighted = g.filter(s => s.weight > 0);
+      if (!weighted.length) {
+        const best = g.reduce((a, b) => (b.reps > a.reps ? b : a));
+        h += prCard(n, "Körpergewicht", `${best.reps} Wdh.`, best.performed_on, null);
+        continue;
+      }
+      const best = weighted.reduce((a, b) => (b.weight > a.weight ? b : a));
+      const e1 = Math.max(...weighted.map(s => s.weight * (1 + s.reps / 30)));
+      h += prCard(n, `${fmtKg(best.weight)} kg`, `× ${best.reps}`, best.performed_on, e1);
+    }
+    h += `<p class="small">Geschätztes 1RM nach Epley-Formel – nur eine Näherung.</p>`;
+  } else if (tab === "bw") {
+    h += bodyweightBlock();
+  } else if (tab === "edit") {
+    if (!logs.some(l => l.id === ui.progress.logId)) ui.progress.logId = logs[0].id;
+    const log = logs.find(l => l.id === ui.progress.logId);
+    h += `<label class="field"><span>Einheit auswählen</span><select data-change="progress-log">${logs.map(l =>
+      opt(l.id, `${fmtDate(l.performed_on)} · ${l.workout_day || "Training"}`, l.id === log.id)).join("")}</select></label>
+      <form data-form="edit-log" class="card">
+        <label class="field"><span>Datum</span><input type="date" name="date" value="${esc(log.performed_on)}"></label>
+        <label class="field"><span>Notizen</span><textarea name="notes">${esc(log.notes)}</textarea></label>
+        ${log.sets.map(s => `<div class="set-row" style="grid-template-columns:1fr 80px 70px">
+          <div class="small" style="padding-bottom:12px"><b style="color:var(--ink)">${esc(s.exercise)}</b><br>Satz ${s.set_no}</div>
+          <label><span>kg</span><input type="text" inputmode="decimal" name="w_${s.id}" value="${esc(fmtKg(s.weight))}"></label>
+          <label><span>Wdh.</span><input type="text" inputmode="numeric" pattern="[0-9]*" name="r_${s.id}" value="${s.reps}"></label></div>`).join("")}
+        <p class="small">Tipp: Wdh. auf 0 setzen löscht den Satz.</p>
+        <button class="btn primary block" type="submit">Änderungen speichern</button>
+      </form>
+      <button class="btn danger block" data-act="delete-log" data-id="${log.id}">🗑 Diese Trainingseinheit löschen</button>`;
+  }
+  return h;
+}
+
+function prCard(name, main, extra, dateIso, e1) {
+  return `<div class="card"><div class="card-head"><b>${esc(name)}</b><span class="small">${fmtDate(dateIso)}</span></div>
+    <div style="margin-top:4px"><span style="font-size:22px;font-weight:800">${main}</span> <span class="muted">${extra}</span></div>
+    ${e1 ? `<div class="small">Geschätztes 1RM: ${fmtNum(e1, 1)} kg</div>` : ""}</div>`;
+}
+
+function bodyweightBlock() {
+  const p = DB.profile, bw = DB.bodyweight;
+  let h = `<form data-form="bw" class="card"><div class="grid2">
+    <label class="field"><span>Datum</span><input type="date" name="date" value="${todayISO()}"></label>
+    <label class="field"><span>Gewicht (kg)</span><input type="text" inputmode="decimal" name="weight" value="${esc(fmtKg(p.weight || 75))}"></label></div>
+    <button class="btn primary block" type="submit">Gewicht eintragen</button></form>`;
+  if (bw.length) {
+    h += `<div class="card"><b>Körpergewicht</b>${lineChart("bw", [{ name: "Körpergewicht", color: "var(--s1)",
+      points: bw.map(b => ({ x: b.date, y: b.weight })) }], { unit: "kg", width: chartWidth(), label: "Verlauf Körpergewicht" })}</div>`;
+    if (bw.length > 1) {
+      const diff = bw[bw.length - 1].weight - bw[0].weight;
+      const good = p.goal.startsWith("Fettabbau") ? diff <= 0 : diff >= 0;
+      h += `<div class="metrics">${metric("Aktuell", fmtNum(bw[bw.length - 1].weight, 1) + " kg")}
+        ${metric("Seit erstem Eintrag", `<span style="color:${good ? "var(--green)" : "var(--danger)"}">${diff > 0 ? "+" : ""}${fmtNum(diff, 1)} kg</span>`)}</div>`;
+    }
+    h += `<details class="fold"><summary>Einträge anzeigen</summary><table class="simple" style="margin-top:6px"><tbody>
+      ${bw.slice().reverse().map(b => `<tr><td>${fmtDate(b.date)}</td><td class="num">${fmtNum(b.weight, 1)} kg</td>
+        <td class="num" style="width:44px"><button class="icon-btn" data-act="delete-bw" data-date="${esc(b.date)}" aria-label="Eintrag löschen">✕</button></td></tr>`).join("")}
+      </tbody></table></details>`;
+  } else {
+    h += `<p class="small">Trage dein Gewicht regelmäßig ein (z. B. 1× pro Woche morgens), um den Verlauf zu sehen.</p>`;
+  }
+  return h;
+}
+
+function chartWidth() { return Math.max(280, Math.min(660, ($("#main").clientWidth || 360) - 62)); }
+
+// ======================================================================
+// Mehr
+// ======================================================================
+function pageMore() {
+  const item = (page, icon, label, sub) => `<div class="list-row" data-act="nav" data-page="${page}">
+    <span class="mi">${icon}</span><div class="grow">${label}<div class="small" style="font-weight:400">${sub}</div></div><span class="chev">›</span></div>`;
+  return `<div class="card menu">
+    ${item("create", "➕", "Workout erstellen", "Übungen vorschlagen lassen")}
+    ${item("atlas", "🫀", "Übungen & Muskelatlas", "Bibliothek, eigene Übungen")}
+    ${item("profile", "👤", "Profil & Ziele", "Kalorien- und Makro-Richtwerte")}
+    ${item("data", "💾", "Daten & Backup", "Sichern, Import vom PC")}
+  </div>
+  <p class="small" style="text-align:center">GIO-Trainer ${APP_VERSION} · läuft auf deinem iPhone · ${isStandalone() ? "als App installiert" : "im Browser"}</p>`;
+}
+
+// ======================================================================
+// Übungen & Muskelatlas
+// ======================================================================
+function bodySvg(parts, primary, secondary) {
+  const color = g => primary.includes(g) ? "#d92727" : secondary.includes(g) ? "#f39a9a" : "#d8dedb";
+  const shapes = parts.map(([g, d]) => `<path d="${d}" fill="${color(g)}"><title>${g}</title></path>`).join("");
+  return `<svg viewBox="0 0 300 370" xmlns="http://www.w3.org/2000/svg"><rect width="300" height="370" rx="18" fill="#fbfcfb"/>
+    <g stroke="#8d7770" stroke-width="2">${BODY}${shapes}</g></svg>`;
+}
+
+function pageAtlas() {
+  const a = ui.atlas;
+  let h = `<div class="seg">${[["atlas", "Muskelatlas"], ["lib", "Bibliothek"], ["own", "Eigene"]].map(([k, l]) =>
+    `<button class="${a.tab === k ? "on" : ""}" data-act="atlas-tab" data-tab="${k}">${l}</button>`).join("")}</div>`;
+  if (a.tab === "atlas") {
+    const names = uniq(Object.values(LIB).flatMap(v => v.map(x => x[0])));
+    if (!names.includes(a.exercise)) a.exercise = names[0];
+    const [primary, secondary] = MUSCLE_MAP[a.exercise] || [[], []];
+    h += `<label class="field"><span>Übung auswählen</span><select data-change="atlas-ex">${names.map(n => opt(n, n, n === a.exercise)).join("")}</select></label>
+      <div class="card"><h3>${esc(a.exercise)}</h3>
+      <div class="legend"><span><i style="background:#d92727"></i>Hauptmuskel</span><span><i style="background:#f39a9a"></i>Unterstützend</span></div>
+      <div class="atlas"><figure><figcaption>Vorderansicht</figcaption>${bodySvg(FRONT, primary, secondary)}</figure>
+        <figure><figcaption>Rückansicht</figcaption>${bodySvg(BACK, primary, secondary)}</figure></div>
+      <p style="margin:12px 0 4px"><b>Hauptmuskeln:</b> ${esc(primary.join(", ") || "–")}</p>
+      <p style="margin:0"><b>Unterstützende Muskeln:</b> ${esc(secondary.join(", ") || "–")}</p></div>
+      <p class="small">Schematische Darstellung – kein medizinisch exaktes Anatomiemodell.</p>`;
+  } else if (a.tab === "lib") {
+    h += `<div class="chips">${Object.keys(LIB).map(g =>
+      `<button class="chip${a.filter.includes(g) ? " on" : ""}" data-act="lib-filter" data-g="${esc(g)}">${esc(g)}</button>`).join("")}</div>`;
+    let count = 0;
+    for (const [g, list] of Object.entries(LIB)) {
+      if (a.filter.length && !a.filter.includes(g)) continue;
+      count += list.length;
+      h += `<div class="card"><div class="kicker">${esc(g)}</div>${list.map(([n, s, r, t]) =>
+        `<div class="list-row"><div class="grow"><b>${esc(n)}</b><div class="small">${s} Sätze × ${esc(r)} · ${esc(t)}</div></div></div>`).join("")}</div>`;
+    }
+    h += `<p class="small">${count} Übungen</p>`;
+  } else {
+    h += `<p class="small" style="margin-top:0">Eigene Übungen erscheinen danach in Workout-Vorschlägen, im Wochenplan und im Muskelatlas.</p>
+      <form data-form="custom" class="card">
+        <label class="field"><span>Übungsname</span><input type="text" name="name" placeholder="z. B. Brustpresse Hammer Strength" autocomplete="off"></label>
+        <label class="field"><span>Muskelgruppe</span><select name="muscle">${GROUPS.concat(["Sonstiges"]).map(g => opt(g)).join("")}</select></label>
+        <div class="grid2">
+          <label class="field"><span>Standardsätze</span><input type="number" name="sets" min="1" max="10" value="3" inputmode="numeric"></label>
+          <label class="field"><span>Wiederholungsziel</span><input type="text" name="reps" value="8–12"></label>
+        </div>
+        <span class="small" style="font-weight:650;display:block;margin-bottom:6px">Unterstützende Muskeln (optional)</span>
+        <div class="chips">${GROUPS.map(g => `<label class="chip"><input type="checkbox" name="sec" value="${esc(g)}"><span>${esc(g)}</span></label>`).join("")}</div>
+        <button class="btn primary block" type="submit">Eigene Übung speichern</button>
+      </form>
+      <h2>Deine eigenen Übungen</h2>`;
+    h += CUSTOMS.length ? `<div class="card">${CUSTOMS.map(c => `<div class="list-row"><div class="grow"><b>${esc(c.name)}</b>
+        <div class="small">${esc(c.muscle)} · ${c.sets} × ${esc(c.reps)}</div></div>
+        <button class="btn sm danger" data-act="remove-custom" data-id="${c.id}">Entfernen</button></div>`).join("")}</div>`
+      : `<p class="small">Noch keine eigenen Übungen.</p>`;
+  }
+  return h;
+}
+
+// ======================================================================
+// Profil & Ziele
+// ======================================================================
+function pageProfile() {
+  const p = DB.profile;
+  let h = `<form data-form="profile" class="card">
+    <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p.name)}" autocomplete="given-name"></label>
+    <label class="field"><span>Trainingsziel</span><select name="goal">${GOALS.map(g => opt(g, g, g === p.goal)).join("")}</select></label>
+    <div class="grid2">
+      <label class="field"><span>Trainingslevel</span><select name="level">${LEVELS.map(l => opt(l, l, l === p.level)).join("")}</select></label>
+      <label class="field"><span>Geschlecht</span><select name="sex">${["Männlich", "Weiblich"].map(s => opt(s, s, s === p.sex)).join("")}</select></label>
+      <label class="field"><span>Alter</span><input type="number" name="age" min="14" max="100" inputmode="numeric" value="${esc(p.age || 30)}"></label>
+      <label class="field"><span>Größe (cm)</span><input type="text" name="height" inputmode="decimal" value="${esc(fmtKg(p.height || 178))}"></label>
+      <label class="field"><span>Gewicht (kg)</span><input type="text" name="weight" inputmode="decimal" value="${esc(fmtKg(p.weight || 75))}"></label>
+      <label class="field"><span>Trainings / Woche</span><input type="number" name="weekly_target" min="1" max="7" inputmode="numeric" value="${esc(p.weekly_target || 3)}"></label>
+    </div>
+    <label class="field"><span>Alltagsaktivität</span><select name="activity">${ACTIVITY.map(([a]) => opt(a, a, a === p.activity)).join("")}</select></label>
+    <button class="btn primary block" type="submit">Profil speichern</button></form>
+    <h2>🍽️ Ernährung – deine Richtwerte</h2>`;
+  const t = nutritionTargets(p);
+  if (!t) return h + `<div class="alert info">Speichere Alter, Größe und Gewicht, dann berechnet GIO deine Kalorien- und Makroziele.</div>`;
+  h += `<div class="metrics">${metric("Kalorien / Tag", fmtNum(t.kcal) + " kcal", true)}
+    ${metric("Protein", fmtNum(t.protein) + " g", false, fmtNum(t.proteinPerKg, 1) + " g/kg")}
+    ${metric("Fett", fmtNum(t.fat) + " g")}${metric("Kohlenhydrate", fmtNum(t.carbs) + " g")}</div>
+    <p class="small">Grundumsatz ≈ ${fmtNum(t.bmr)} kcal · Gesamtumsatz ≈ ${fmtNum(t.tdee)} kcal (Mifflin-St-Jeor × Aktivität).
+    Ziel „${esc(p.goal)}“ ist eingerechnet. Das sind Schätzwerte – beobachte 2–3 Wochen dein Gewicht und passe dann um ±150–200 kcal an.</p>`;
+  return h;
+}
+
+// ======================================================================
+// Daten & Backup
+// ======================================================================
+function pageData() {
+  const lb = DB.meta.last_backup;
+  let safety = null;
+  try { safety = JSON.parse(storageGet(SAFETY_KEY) || "null"); } catch (e) { safety = null; }
+  return `<div class="alert info">Deine Daten liegen nur auf diesem iPhone – kein Konto, keine Cloud.
+    Sichere regelmäßig ein Backup (z. B. in iCloud Drive), denn beim Löschen der App sind die Daten weg.</div>
+    <div class="card"><h3>Sichern</h3>
+      <p class="small">${lb ? "Letztes Backup: " + fmtDate(lb.slice(0, 10)) : "Noch kein Backup erstellt."}</p>
+      <button class="btn primary block" data-act="backup-json">💾 Komplett-Backup sichern</button>
+      <button class="btn block" data-act="export-csv" style="margin-top:10px">📄 Trainingshistorie als CSV (Excel)</button>
+      <p class="small">Tipp: Im Teilen-Menü „In Dateien sichern“ → iCloud Drive wählen.</p></div>
+    <div class="card"><h3>Wiederherstellen / Importieren</h3>
+      <p class="small">Unterstützt: GIO-Backup vom iPhone (.json), PC-Version 1.0 (über <b>Export_fuers_iPhone.bat</b>) und V0.4 (<b>gio_trainer_data.json</b>).</p>
+      <input type="file" id="importFile" hidden>
+      <button class="btn primary block" data-act="pick-file">📥 Datei auswählen</button>
+      ${safety ? `<button class="btn block" data-act="undo-restore" style="margin-top:10px">↩︎ Stand vor der letzten Wiederherstellung zurückholen</button>
+        <p class="small">Gesichert am ${fmtDate(String(safety.saved_at).slice(0, 10))}</p>` : ""}
+    </div>
+    <div class="card"><h3>So holst du die Daten vom PC</h3>
+      <ol class="small" style="padding-left:18px;margin:6px 0 0">
+        <li>Am PC die Datei <b>GIO-Trainer-V0.4\\data\\gio_trainer_data.json</b> nehmen – oder in <b>GIO-Trainer-V0.5</b> doppelt auf <b>Export_fuers_iPhone.bat</b> klicken (erzeugt eine .json mit allen Daten aus Version 1.0).</li><li>Die Datei per iCloud Drive, OneDrive oder Mail an dich selbst aufs iPhone bringen.</li>
+        <li>Hier auf „Datei auswählen“ tippen und die Datei in der Dateien-App öffnen.</li>
+      </ol></div>
+    <div class="alert warn">Bewahre Backups an einem sicheren Ort auf. Sie enthalten deine persönlichen Daten.</div>`;
+}
+
+async function shareOrDownload(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  try {
+    const file = new File([blob], filename, { type: mime });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return true;
+    }
+  } catch (e) {
+    if (e && e.name === "AbortError") return false;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return true;
+}
+
+async function handleImport(file) {
+  const name = (file.name || "").toLowerCase();
+  try {
+    const buf = await file.arrayBuffer();
+    const head = new Uint8Array(buf.slice(0, 16));
+    const isSqlite = String.fromCharCode(...head).startsWith("SQLite format 3");
+    if (isSqlite || name.endsWith(".db")) {
+      throw new Error("Die .db-Datei der PC-Version kann das iPhone nicht direkt lesen. Starte am PC „Export_fuers_iPhone.bat“ im Ordner GIO-Trainer-V0.5 und importiere die erzeugte .json-Datei.");
+    } else {
+      const data = JSON.parse(new TextDecoder("utf-8").decode(buf));
+      if (data && data.app === "GIO-Trainer" && data.data) {
+        if (!confirm(`Backup vom ${fmtDate(String(data.exported_at || "").slice(0, 10))} wiederherstellen?\n\nAlle aktuellen Daten werden ersetzt. Der bisherige Stand wird vorher gesichert.`)) return;
+        restoreFromBackup(data);
+        toast("Backup wiederhergestellt.");
+      } else if (data && typeof data === "object" && "weekly_plan" in data) {
+        const s = importV04(data);
+        saveData();
+        toast(`Übernommen: ${s.plan} Trainingstage, ${s.logs} Einheiten (${s.sets} Sätze), ${s.custom} eigene Übungen.`);
+      } else {
+        throw new Error("Keine GIO-Trainer-Datei.");
+      }
+    }
+    ui.create = null; ui.trackId = null;
+    render();
+  } catch (e) {
+    toast("Import fehlgeschlagen: " + (e && e.message ? e.message : e), "error");
+  }
+}
+
+// ======================================================================
+// Aktionen (Klicks)
+// ======================================================================
+const ACTIONS = {
+  nav: el => { if (el.dataset.page === "create") ui.create = null; go(el.dataset.page); },
+  back: () => go(PAGES[ui.page].back || "dashboard"),
+  "hide-install": () => { DB.meta.hide_install = true; saveData(); render(); },
+  "new-workout": () => { ui.create = null; go("create"); },
+  "start-workout": el => { ui.trackId = Number(el.dataset.id); go("track"); },
+  "remove-ex": el => {
+    const w = DB.workouts.find(x => x.id === Number(el.dataset.wid)); if (!w) return;
+    w.exercises = w.exercises.filter(e => e.id !== Number(el.dataset.id)); saveData(); render();
+  },
+  "delete-day": el => {
+    const w = DB.workouts.find(x => x.id === Number(el.dataset.id)); if (!w) return;
+    if (!confirm(`${w.day} komplett aus dem Wochenplan entfernen?`)) return;
+    deleteWorkout(w.id); saveData(); toast(`${w.day} entfernt.`); render();
+  },
+  "rest-preset": el => { DB.meta.rest_seconds = Number(el.dataset.s); saveData();
+    document.querySelectorAll('[data-act="rest-preset"]').forEach(b => b.classList.toggle("on", b === el)); },
+  "rest-start": () => restStart(DB.meta.rest_seconds || 90),
+  "rest-plus": () => { rest.end = Math.max(rest.end, Date.now()) + 15000; clearInterval(rest.timer); $("#restTimer").classList.remove("done"); rest.timer = setInterval(restTick, 250); restTick(); },
+  "rest-minus": () => { rest.end -= 15000; restTick(); },
+  "rest-stop": () => { clearInterval(rest.timer); rest.end = 0; $("#restTimer").hidden = true; },
+  "discard-draft": () => { if (confirm("Eingaben verwerfen und mit den Werten vom letzten Mal neu starten?")) { clearDraft(); render(); } },
+  "progress-tab": el => { ui.progress.tab = el.dataset.tab; render(); },
+  "delete-log": el => {
+    if (!confirm("Diese Trainingseinheit wirklich löschen?")) return;
+    DB.logs = DB.logs.filter(l => l.id !== Number(el.dataset.id)); saveData(); toast("Trainingseinheit gelöscht."); render();
+  },
+  "delete-bw": el => {
+    if (!confirm(`Gewichtseintrag vom ${fmtDate(el.dataset.date)} löschen?`)) return;
+    DB.bodyweight = DB.bodyweight.filter(b => b.date !== el.dataset.date); saveData(); render();
+  },
+  "atlas-tab": el => { ui.atlas.tab = el.dataset.tab; render(); },
+  "lib-filter": el => { const g = el.dataset.g, f = ui.atlas.filter;
+    ui.atlas.filter = f.includes(g) ? f.filter(x => x !== g) : f.concat([g]); render(); },
+  "remove-custom": el => {
+    const c = DB.custom.find(x => x.id === Number(el.dataset.id)); if (!c) return;
+    if (!confirm(`„${c.name}“ entfernen?`)) return;
+    DB.custom = DB.custom.filter(x => x.id !== c.id); saveData(); render();
+  },
+  "backup-json": async () => {
+    const ok = await shareOrDownload(`gio_trainer_backup_${todayISO()}.json`, backupJSON(), "application/json");
+    if (ok) { DB.meta.last_backup = new Date().toISOString(); saveData(); render(); toast("Backup erstellt."); }
+  },
+  "export-csv": () => shareOrDownload("gio_trainer_training.csv", trainingCSV(), "text/csv"),
+  "pick-file": () => $("#importFile").click(),
+  "undo-restore": () => {
+    let s; try { s = JSON.parse(storageGet(SAFETY_KEY) || "null"); } catch (e) { s = null; }
+    if (!s || !s.data) return;
+    if (!confirm("Den Stand vor der letzten Wiederherstellung zurückholen? Der aktuelle Stand wird ersetzt.")) return;
+    DB = normalize(s.data); saveData(); storageRemove(SAFETY_KEY); toast("Früherer Stand wiederhergestellt."); render();
+  },
+};
+
+// ======================================================================
+// Formulare
+// ======================================================================
+const FORMS = {
+  "create-suggest": f => {
+    const fd = new FormData(f);
+    const groups = fd.getAll("groups"), free = (fd.get("free") || "").trim();
+    let chosen = uniq(groups.concat(findGroups(free)));
+    if (free && free.toLowerCase().includes("push")) chosen = uniq(chosen.concat(["Brust", "Schulter", "Trizeps"]));
+    if (free && free.toLowerCase().includes("pull")) chosen = uniq(chosen.concat(["Rücken", "Bizeps"]));
+    const c = { day: fd.get("day"), level: fd.get("level"), duration: fd.get("duration"), groups, free, preview: null };
+    if (!chosen.length) { ui.create = c; toast("Bitte mindestens eine Muskelgruppe wählen (z. B. Brust, Rücken, Beine).", "error"); return; }
+    c.preview = { day: c.day, level: c.level, duration: c.duration, groups: chosen,
+                  items: suggestExercises(LIB, chosen, c.level, c.duration) };
+    ui.create = c;
+    render();
+    setTimeout(() => { const h = document.querySelector("#main h2"); if (h) h.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30);
+  },
+  "create-save": f => {
+    const pv = ui.create && ui.create.preview; if (!pv) return;
+    const idx = new FormData(f).getAll("item").map(Number);
+    const selected = idx.map(i => pv.items[i]);
+    if (!selected.length) { toast("Bitte mindestens eine Übung auswählen.", "error"); return; }
+    saveWorkout(pv.day, pv.groups.join(", "), pv.level, pv.duration, selected);
+    saveData();
+    ui.create = null;
+    toast(`Workout für ${pv.day} gespeichert (${selected.length} Übungen).`);
+    go("plan");
+  },
+  "add-ex": f => {
+    const w = DB.workouts.find(x => x.id === Number(f.dataset.wid)); if (!w) return;
+    const fd = new FormData(f);
+    const own = (fd.get("own") || "").trim(), lib = fd.get("lib") || "", reps = (fd.get("reps") || "").trim();
+    const name = own || lib;
+    if (!name || !reps) { toast("Bitte Übung wählen oder eingeben und Wiederholungsziel ausfüllen.", "error"); return; }
+    let muscle = fd.get("muscle");
+    if (!own && MUSCLE_MAP[name] && MUSCLE_MAP[name][0].length) muscle = MUSCLE_MAP[name][0][0];
+    w.exercises.push({ id: newId(), muscle, name, sets: Math.min(10, Math.max(1, parseInt(fd.get("sets"), 10) || 3)), reps });
+    saveData(); toast(`${name} hinzugefügt.`); render();
+  },
+  "track-save": f => {
+    const r = readTrackForm(f);
+    const done = r.entries.filter(x => x.reps > 0);
+    if (!done.length) { toast("Bitte trage mindestens bei einem Satz Wiederholungen ein.", "error"); return; }
+    DB.logs.push({ id: newId(), workout_day: `${r.w.day} · ${workoutLabel(r.w)}`, performed_on: r.date, notes: r.notes,
+                   sets: done.map(x => Object.assign({ id: newId() }, x)) });
+    if (saveData()) clearDraft();
+    const vol = done.reduce((n, x) => n + x.weight * x.reps, 0);
+    toast(`Training gespeichert: ${done.length} Sätze · ${fmtNum(vol)} kg Volumen. Stark! 💪`);
+    ACTIONS["rest-stop"]();
+    go("dashboard");
+  },
+  "edit-log": f => {
+    const log = DB.logs.find(l => l.id === ui.progress.logId); if (!log) return;
+    const fd = new FormData(f);
+    log.performed_on = fd.get("date") || log.performed_on;
+    log.notes = fd.get("notes") || "";
+    log.sets = log.sets.filter(s => {
+      const rp = parseInt(parseNum(fd.get("r_" + s.id)), 10) || 0;
+      if (rp <= 0) return false;
+      s.reps = rp; s.weight = Math.max(0, parseNum(fd.get("w_" + s.id)));
+      return true;
+    });
+    saveData(); toast("Trainingseinheit aktualisiert."); render();
+  },
+  bw: f => {
+    const fd = new FormData(f);
+    const wt = parseNum(fd.get("weight"));
+    if (wt < 30 || wt > 300) { toast("Bitte ein Gewicht zwischen 30 und 300 kg eingeben.", "error"); return; }
+    logBodyweight(wt, fd.get("date") || todayISO());
+    DB.profile.weight = DB.bodyweight[DB.bodyweight.length - 1].weight;
+    saveData(); toast("Gewicht eingetragen."); render();
+  },
+  custom: f => {
+    const fd = new FormData(f);
+    const name = (fd.get("name") || "").trim();
+    const existing = new Set(Object.values(LIB).flatMap(v => v.map(x => x[0].toLocaleLowerCase("de"))));
+    if (!name) { toast("Bitte gib einen Übungsnamen ein.", "error"); return; }
+    if (existing.has(name.toLocaleLowerCase("de"))) { toast("Diese Übung existiert bereits.", "error"); return; }
+    const muscle = fd.get("muscle");
+    DB.custom.push({ id: newId(), name, muscle, sets: Math.min(10, Math.max(1, parseInt(fd.get("sets"), 10) || 3)),
+                     reps: (fd.get("reps") || "").trim() || "8–12", primary: GROUPS.includes(muscle) ? [muscle] : [],
+                     secondary: fd.getAll("sec") });
+    saveData(); toast(`„${name}“ gespeichert.`); render();
+  },
+  profile: f => {
+    const fd = new FormData(f), p = DB.profile;
+    const oldWeight = Number(p.weight || 0);
+    const clamp = (v, lo, hi, d) => { const n = parseNum(v); return n ? Math.min(hi, Math.max(lo, n)) : d; };
+    Object.assign(p, {
+      name: (fd.get("name") || "").trim(), goal: fd.get("goal"), level: fd.get("level"), sex: fd.get("sex"),
+      age: Math.round(clamp(fd.get("age"), 14, 100, 30)), height: clamp(fd.get("height"), 100, 230, 178),
+      weight: clamp(fd.get("weight"), 30, 300, 75), activity: fd.get("activity"),
+      weekly_target: Math.round(clamp(fd.get("weekly_target"), 1, 7, 3)),
+    });
+    if (p.weight !== oldWeight) logBodyweight(p.weight);
+    saveData(); toast("Profil gespeichert."); render();
+  },
+};
+
+const CHANGES = {
+  "track-workout": el => {
+    const draft = loadDraft();
+    if (draft && draft.workoutId !== Number(el.value) &&
+        !confirm("Du hast für das andere Workout schon Werte eingetragen. Verwerfen und wechseln?")) {
+      el.value = String(ui.trackId); return;
+    }
+    if (draft && draft.workoutId !== Number(el.value)) clearDraft();
+    ui.trackId = Number(el.value); render();
+  },
+  "progress-ex": el => { ui.progress.exercise = el.value; render(); },
+  "progress-log": el => { ui.progress.logId = Number(el.value); render(); },
+  "atlas-ex": el => { ui.atlas.exercise = el.value; render(); },
+};
+
+document.addEventListener("click", ev => {
+  const el = ev.target.closest("[data-act]");
+  if (!el || !ACTIONS[el.dataset.act]) return;
+  if (el.tagName === "BUTTON" && el.type !== "submit") ev.preventDefault();
+  ACTIONS[el.dataset.act](el, ev);
+});
+document.addEventListener("submit", ev => {
+  const f = ev.target.closest("[data-form]");
+  if (!f || !FORMS[f.dataset.form]) return;
+  ev.preventDefault();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  FORMS[f.dataset.form](f);
+});
+document.addEventListener("change", ev => {
+  if (ev.target.id === "importFile") {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (file) handleImport(file);
+    return;
+  }
+  const el = ev.target.closest("[data-change]");
+  if (el && CHANGES[el.dataset.change]) CHANGES[el.dataset.change](el);
+});
+
+// ---------------- Start ----------------
+(function start() {
+  let page = "dashboard";
+  try { page = sessionStorage.getItem("gio-page") || page; } catch (e) { /* egal */ }
+  ui.page = PAGES[page] ? page : "dashboard";
+  render();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+  let resizeT, lastW = innerWidth;
+  addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => {
+    if (innerWidth !== lastW && ui.page === "progress" && ui.progress.tab !== "edit") render();
+    lastW = innerWidth; }, 250); });
+})();
