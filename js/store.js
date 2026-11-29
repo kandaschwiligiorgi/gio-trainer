@@ -15,6 +15,7 @@ function emptyData() {
     custom: [],     // {id, name, muscle, sets, reps, primary:[], secondary:[]}
     bodyweight: [], // {date, weight}
     food: [],       // {id, date, name, kcal, p, c, f}
+    daily: {},      // "YYYY-MM-DD": {water, steps, sleepMin, deep, rem, rhr, …}
     meta: {},
     nextId: 1,
   };
@@ -27,6 +28,7 @@ function normalize(d) {
   out.profile = Object.assign(emptyData().profile, d.profile || {});
   for (const k of ["workouts", "logs", "custom", "bodyweight", "food"]) if (!Array.isArray(out[k])) out[k] = [];
   if (!out.meta || typeof out.meta !== "object") out.meta = {};
+  if (!out.daily || typeof out.daily !== "object" || Array.isArray(out.daily)) out.daily = {};
   out.workouts.forEach(w => { if (!Array.isArray(w.exercises)) w.exercises = []; });
   out.logs.forEach(l => { if (!Array.isArray(l.sets)) l.sets = []; });
   out.custom.forEach(c => { c.primary = c.primary || []; c.secondary = c.secondary || []; });

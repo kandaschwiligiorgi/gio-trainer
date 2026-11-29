@@ -1,7 +1,7 @@
 /* GIO-Trainer – Stammdaten (1:1 aus Version 1.0 übernommen) */
 "use strict";
 
-const APP_VERSION = "2.3";
+const APP_VERSION = "2.4";
 
 const GROUPS = ["Brust", "Rücken", "Schulter", "Bizeps", "Trizeps", "Beine", "Gesäß", "Bauch"];
 
@@ -136,4 +136,28 @@ const BACK = [
   ["Gesäß", "M130 180 Q150 166 170 180 L174 217 Q150 235 126 217Z"],
   ["Beine", "M132 226 L149 226 L145 270 L127 331 L112 327 L124 260Z"],
   ["Beine", "M151 226 L168 226 L176 260 L188 327 L173 331 L155 270Z"],
+];
+
+// ---------------- Trainingsplan-Vorlagen ----------------
+const TEMPLATES = [
+  { id: "full3", name: "Ganzkörper", sub: "3× pro Woche · ideal zum Starten und für Fettabbau", days: [
+    ["Montag", ["Kniebeugen", "Bankdrücken Langhantel", "Brustgestütztes Rudern", "Schulterdrücken", "Langhantelcurls", "Plank"]],
+    ["Mittwoch", ["Rumänisches Kreuzheben", "Schrägbankdrücken Kurzhanteln", "Latzug zur Brust", "Seitheben", "Trizepsdrücken am Kabel", "Hanging Knee Raises"]],
+    ["Freitag", ["Beinpresse", "Brustpresse", "Kabelrudern", "Hip Thrust", "Hammercurls", "Cable Crunches"]],
+  ] },
+  { id: "ppl3", name: "Push / Pull / Beine", sub: "3× pro Woche · Fortgeschrittene, Muskelaufbau", days: [
+    ["Montag", ["Bankdrücken Langhantel", "Schrägbankdrücken Kurzhanteln", "Schulterdrücken", "Seitheben", "Trizepsdrücken am Kabel", "Overhead-Trizepsstrecken"]],
+    ["Mittwoch", ["Klimmzüge", "Brustgestütztes Rudern", "Latzug zur Brust", "Reverse Flys", "Langhantelcurls", "Hammercurls"]],
+    ["Freitag", ["Kniebeugen", "Rumänisches Kreuzheben", "Beinpresse", "Beinbeuger", "Wadenheben", "Hanging Knee Raises"]],
+  ] },
+  { id: "ul4", name: "Ober- / Unterkörper", sub: "4× pro Woche · mehr Volumen pro Muskel", days: [
+    ["Montag", ["Bankdrücken Langhantel", "Brustgestütztes Rudern", "Schulterdrücken", "Latzug zur Brust", "Langhantelcurls", "Trizepsdrücken am Kabel"]],
+    ["Dienstag", ["Kniebeugen", "Rumänisches Kreuzheben", "Beinstrecker", "Wadenheben", "Plank"]],
+    ["Donnerstag", ["Schrägbankdrücken Kurzhanteln", "Klimmzüge", "Seitheben", "Kabelrudern", "Hammercurls", "Overhead-Trizepsstrecken"]],
+    ["Freitag", ["Beinpresse", "Hip Thrust", "Beinbeuger", "Abduktorenmaschine", "Cable Crunches"]],
+  ] },
+  { id: "beg2", name: "Einsteiger an Geräten", sub: "2× pro Woche · einfach und sicher", days: [
+    ["Dienstag", ["Beinpresse", "Brustpresse", "Latzug zur Brust", "Beinbeuger", "Seitheben", "Plank"]],
+    ["Donnerstag", ["Beinstrecker", "Kabelrudern", "Schulterdrücken", "Hip Thrust", "Trizepsdrücken am Kabel", "Cable Crunches"]],
+  ] },
 ];

@@ -26,6 +26,10 @@ const PAGES = {
   profile:   { title: "Profil & Ziele", tab: "more", back: "more", render: pageProfile },
   data:      { title: "Daten & Backup", tab: "more", back: "more", render: pageData },
   food:      { title: "Ernährung", tab: "more", back: "more", render: pageFood },
+  welcome:   { title: "Willkommen", tab: "dashboard", render: pageWelcome },
+  health:    { title: "Gesundheit", tab: "more", back: "more", render: pageHealth },
+  coach:     { title: "KI-Coach", tab: "more", back: "more", render: pageCoach },
+  templates: { title: "Plan-Vorlagen", tab: "plan", back: "plan", render: pageTemplates },
 };
 
 let LIB, MUSCLE_MAP, CUSTOMS;
@@ -84,10 +88,6 @@ function pageDashboard() {
       dann <b>„Zum Home-Bildschirm“</b>. Danach startet der GIO-Trainer mit eigenem Icon und funktioniert auch offline.
       <div style="margin-top:8px"><button class="btn sm" data-act="hide-install">Ausblenden</button></div></div>`;
   }
-  if (!workouts.length && !logCount && !DB.meta.v04_imported && !DB.meta.db_restored) {
-    h += `<div class="alert ok"><b>Daten vom PC übernehmen?</b><br>Deinen Wochenplan, Trainings und dein Profil aus der PC-Version kannst du unter „Daten & Backup“ importieren.
-      <div style="margin-top:8px"><button class="btn sm primary" data-act="nav" data-page="data">📥 Zu Daten & Backup</button></div></div>`;
-  }
   const lastBackup = DB.meta.last_backup;
   if (logCount >= 3 && (!lastBackup || (Date.now() - new Date(lastBackup).getTime()) > 14 * 864e5)) {
     h += `<div class="alert warn">💾 Dein letztes Backup ist ${lastBackup ? "über 2 Wochen alt" : "noch nicht erstellt"}.
@@ -106,12 +106,25 @@ function pageDashboard() {
   h += `<div class="card tap" data-act="nav" data-page="food" style="margin-top:12px"><div class="card-head"><b>🍽️ Ernährung heute</b><span class="small">eintragen ›</span></div>
     <div class="small" style="margin-top:4px">${fmtNum(today0.kcal)}${nt ? ` / ${fmtNum(nt.kcal)}` : ""} kcal · ${fmtNum(today0.p)}${nt ? ` / ${fmtNum(nt.protein)}` : ""} g Eiweiß</div>
     ${nt ? `<div class="progress"><div style="width:${Math.min(100, today0.kcal / nt.kcal * 100)}%"></div></div>` : ""}</div>`;
+  const ht = healthTargets(), td = dayData(todayISO()), lastNight = td.sleepMin ? td : dayData(todayISO());
+  h += `<div class="card"><div class="card-head"><b>Heute</b><button class="btn sm" data-act="nav" data-page="health">Details ›</button></div>
+    <div class="today-grid">
+      <div class="tg"><div class="tg-ic">💧</div><div class="tg-v">${fmtNum((td.water || 0) / 1000, 2)} l</div><div class="small">von ${fmtNum(ht.water / 1000, 1)} l</div>
+        <div class="progress"><div style="width:${Math.min(100, (td.water || 0) / ht.water * 100)}%;background:#2f8fd8"></div></div>
+        <button class="btn sm block" data-act="water" data-ml="250" style="margin-top:6px">+ Glas</button></div>
+      <div class="tg"><div class="tg-ic">👣</div><div class="tg-v">${td.steps ? fmtNum(td.steps) : "–"}</div><div class="small">von ${fmtNum(ht.steps)} Schritten</div>
+        <div class="progress"><div style="width:${Math.min(100, (td.steps || 0) / ht.steps * 100)}%"></div></div></div>
+      <div class="tg"><div class="tg-ic">😴</div><div class="tg-v">${lastNight.sleepMin ? fmtSleep(lastNight.sleepMin).replace(" min", "") : "–"}</div><div class="small">Schlaf letzte Nacht</div>
+        <div class="progress"><div style="width:${Math.min(100, (lastNight.sleepMin || 0) / 60 / ht.sleep * 100)}%;background:#7a5bd6"></div></div></div>
+    </div></div>`;
 
   const streak = weekStreak();
   h += `<div class="card streak-card"><div class="streak-fire">${streak ? "🔥" : "💤"}</div><div>
       <b>${streak ? `${streak} ${streak === 1 ? "Woche" : "Wochen"} in Folge` : "Noch keine Serie"}</b>
       <div class="small">${streak ? `Wochenziel (${target}×) geschafft – bleib dran!` : `Schaff ${target} Trainings in einer Woche, um eine Serie zu starten.`}</div></div></div>
     <div class="card"><b>Trainingskalender</b><div style="margin-top:10px">${calendarHtml(12)}</div></div>`;
+  if (aiSettings().key) h += `<div class="card tap" data-act="nav" data-page="coach"><div class="card-head"><b>🤖 KI-Coach</b><span class="small">fragen ›</span></div>
+    <div class="small" style="margin-top:4px">Wochenauswertung, nächstes Training, Ernährungstipps – auf Basis deiner Daten.</div></div>`;
   h += `<h2>Deine Woche</h2>`;
   if (workouts.length) {
     for (const w of workouts) {
@@ -192,7 +205,8 @@ function pageCreate() {
 // ======================================================================
 function pagePlan() {
   const workouts = getWorkouts();
-  let h = `<button class="btn primary block" data-act="new-workout" style="margin-bottom:14px">➕ Workout erstellen</button>`;
+  let h = `<div class="btn-row" style="margin-top:0"><button class="btn primary" data-act="new-workout">➕ Workout erstellen</button>
+    <button class="btn" data-act="nav" data-page="templates">📋 Vorlage wählen</button></div>`;
   if (!workouts.length) return h + `<div class="empty"><div class="big">📅</div>Noch keine Workouts geplant.</div>`;
   const allNames = uniq(Object.values(LIB).flatMap(v => v.map(x => x[0]))).sort((a, b) => a.localeCompare(b, "de"));
   for (const w of workouts) {
@@ -532,15 +546,30 @@ function pageFood() {
       ${t ? `<div class="progress big"><div style="width:${Math.min(100, tot.kcal / t.kcal * 100)}%${left < 0 ? ";background:var(--warn)" : ""}"></div></div>` : ""}
       ${macroBar("Eiweiß", tot.p, t && t.protein, "g")}${macroBar("Kohlenhydrate", tot.c, t && t.carbs, "g")}${macroBar("Fett", tot.f, t && t.fat, "g")}</div>`;
   // ---- Foto-Erkennung ----
-  const ai = ui.foodAI || {}, aiCfg = aiSettings();
+  const ai = ui.foodAI || {}, aiCfg = aiSettings(), mode = ui.aiMode || "meal";
   h += `<div class="card ai-card"><input type="file" id="mealPhoto" accept="image/*" hidden>
-    <div class="card-head"><b>📷 Mahlzeit fotografieren</b><span class="small">KI schätzt die Nährwerte</span></div>`;
+    <div class="card-head"><b>📷 Foto statt Tippen</b><span class="small">KI erkennt die Nährwerte</span></div>
+    <div class="seg" style="margin:10px 0 4px"><button class="${mode === "meal" ? "on" : ""}" data-act="ai-mode" data-m="meal">🍽️ Teller</button>
+      <button class="${mode === "label" ? "on" : ""}" data-act="ai-mode" data-m="label">🏷️ Verpackung</button></div>`;
   if (!aiCfg.key) {
     h += `<p class="small" style="margin:6px 0 10px">Einmalig einrichten: Trag unten bei „KI-Foto-Erkennung“ deinen API-Schlüssel ein.</p>
       <button class="btn block" data-act="ai-setup">Jetzt einrichten</button>`;
   } else if (ai.status === "loading") {
     h += `<div class="ai-row">${ai.thumb ? `<img src="${ai.thumb}" alt="Dein Foto" class="ai-thumb">` : ""}
-      <div class="ai-loading"><span class="spinner"></span> Analysiere dein Essen …</div></div>`;
+      <div class="ai-loading"><span class="spinner"></span> ${ai.mode === "label" ? "Lese die Nährwerttabelle …" : "Analysiere dein Essen …"}</div></div>`;
+  } else if (ai.status === "done" && ai.label) {
+    const L = ai.label, amt = ai.amount || L.portion || 100, u = L.unit;
+    h += `<div class="ai-row">${ai.thumb ? `<img src="${ai.thumb}" alt="Dein Foto" class="ai-thumb">` : ""}
+      <div><b>${esc(L.name)}</b><div class="small">pro 100 ${u}: ${fmtNum(L.per100.kcal)} kcal · ${fmtNum(L.per100.protein, 1)} g Eiweiß · ${fmtNum(L.per100.carbs, 1)} g KH · ${fmtNum(L.per100.fat, 1)} g Fett</div>
+      <div class="small">${L.source === "abgelesen" ? "✓ von der Verpackung abgelesen" : "⚠️ geschätzt – Tabelle nicht lesbar"}</div></div></div>
+      ${L.note ? `<p class="small" style="margin:8px 0 0">ℹ️ ${esc(L.note)}</p>` : ""}
+      <label class="field" style="margin:12px 0 8px"><span>Wie viel hast du gegessen? (${u})</span>
+        <input type="text" inputmode="decimal" id="labelAmount" value="${esc(fmtNum(amt))}"></label>
+      <div class="chips">${[[100, `100 ${u}`]].concat(L.portion ? [[L.portion, `1 Portion (${fmtNum(L.portion)} ${u})`]] : [])
+        .concat(L.package ? [[L.package / 2, "½ Packung"], [L.package, `Packung (${fmtNum(L.package)} ${u})`]] : [])
+        .map(([v, l]) => `<button class="chip${v === amt ? " on" : ""}" data-act="label-amount" data-v="${v}">${esc(l)}</button>`).join("")}</div>
+      <div class="prog-tip" id="labelCalc">${labelCalcText(L, amt)}</div>
+      <div class="btn-row"><button class="btn primary" data-act="label-add">✓ Eintragen</button><button class="btn" data-act="ai-photo">Neues Foto</button></div>`;
   } else if (ai.status === "done" && ai.result) {
     const r = ai.result, k = ai.factor || 1;
     h += `<div class="ai-row">${ai.thumb ? `<img src="${ai.thumb}" alt="Dein Foto" class="ai-thumb">` : ""}
@@ -555,14 +584,21 @@ function pageFood() {
       <p class="small" style="margin:0">Schätzwerte – passe sie bei Bedarf unten unter „Neue Mahlzeit eintragen“ an.</p>`;
   } else {
     if (ai.status === "error") h += `<div class="alert error" style="margin:8px 0">${esc(ai.error)}</div>`;
-    h += `<label class="field" style="margin-top:8px"><span>Zusatzinfo (optional)</span><input type="text" id="aiHint" value="${esc(ai.hint || "")}" placeholder="z. B. 200 g Reis, mit Olivenöl gebraten" autocomplete="off"></label>
-      <button class="btn primary block" data-act="ai-photo">📷 Foto aufnehmen oder auswählen</button>`;
+    h += mode === "label"
+      ? `<p class="small" style="margin:8px 0">Fotografiere die <b>Nährwerttabelle</b> auf der Rückseite (am besten gerade und scharf). Danach gibst du nur noch die Menge ein.</p>
+        <button class="btn primary block" data-act="ai-photo">🏷️ Verpackung fotografieren</button>`
+      : `<label class="field" style="margin-top:8px"><span>Zusatzinfo (optional)</span><input type="text" id="aiHint" value="${esc(ai.hint || "")}" placeholder="z. B. 200 g Reis, mit Olivenöl gebraten" autocomplete="off"></label>
+        <button class="btn primary block" data-act="ai-photo">📷 Foto aufnehmen oder auswählen</button>`;
   }
   h += `</div>`;
   const quick = recentFoods();
   if (quick.length) h += `<div class="small" style="font-weight:650;margin:4px 0 6px">Schnell eintragen</div>
     <div class="chips">${quick.map(q => `<button class="chip" data-act="food-quick" data-name="${esc(q.name)}">＋ ${esc(q.name)} <span class="small">${fmtNum(q.kcal)}</span></button>`).join("")}</div>`;
-  const pre = ai.status === "done" && ai.result ? ai.result : null, kf = ai.factor || 1;
+  let pre = ai.status === "done" && ai.result ? ai.result : null, kf = ai.factor || 1;
+  if (ai.status === "done" && ai.label) {
+    const v = labelValues(ai.label, ai.amount || 100);
+    pre = { name: `${ai.label.name} (${fmtNum(ai.amount || 100)} ${ai.label.unit})`, kcal: v.kcal, protein: v.p, carbs: v.c, fat: v.f }; kf = 1;
+  }
   const pv = v => pre ? esc(fmtNum(v * kf, 1)) : "";
   h += `<details class="fold card" style="margin-top:0"${quick.length && !pre ? "" : " open"}><summary>Neue Mahlzeit eintragen</summary>
     <form data-form="food" style="margin-top:8px">
@@ -605,18 +641,238 @@ function pageFood() {
   return h;
 }
 
+function labelValues(L, amt) {
+  const k = amt / 100, r1 = v => Math.round(v * k * 10) / 10;
+  return { kcal: Math.round(L.per100.kcal * k), p: r1(L.per100.protein), c: r1(L.per100.carbs), f: r1(L.per100.fat) };
+}
+function labelCalcText(L, amt) {
+  const v = labelValues(L, amt);
+  return `${fmtNum(amt)} ${L.unit} = <b>${fmtNum(v.kcal)} kcal</b> · ${fmtNum(v.p, 1)} g Eiweiß · ${fmtNum(v.c, 1)} g KH · ${fmtNum(v.f, 1)} g Fett`;
+}
+
 async function runMealAnalysis(file) {
-  const hint = (ui.foodAI && ui.foodAI.hint) || "";
+  const hint = (ui.foodAI && ui.foodAI.hint) || "", mode = ui.aiMode || "meal";
   try {
-    const img = await shrinkImage(file);
-    ui.foodAI = { status: "loading", thumb: img.thumb, hint };
+    const img = await shrinkImage(file, mode === "label" ? 1400 : 1024);
+    ui.foodAI = { status: "loading", thumb: img.thumb, hint, mode };
     if (ui.page === "food") render();
-    const result = await analyzeMeal(img.b64, hint);
-    ui.foodAI = { status: "done", thumb: img.thumb, hint, result, factor: 1 };
+    if (mode === "label") {
+      const label = await analyzeLabel(img.b64, hint);
+      ui.foodAI = { status: "done", thumb: img.thumb, hint, mode, label, amount: label.portion || 100 };
+    } else {
+      const result = await analyzeMeal(img.b64, hint);
+      ui.foodAI = { status: "done", thumb: img.thumb, hint, mode, result, factor: 1 };
+    }
   } catch (e) {
     ui.foodAI = { status: "error", hint, error: e && e.message ? e.message : String(e) };
   }
   if (ui.page === "food") render();
+}
+
+// ======================================================================
+// KI-Coach
+// ======================================================================
+const COACH_QUICK = [
+  ["📊 Wochenauswertung", "Mach eine kurze Auswertung meiner letzten 7 Tage: Training, Ernährung, Schlaf/Schritte. Was lief gut, was soll ich nächste Woche ändern? Gib 3 konkrete Ziele."],
+  ["🏋️ Nächstes Training", "Was genau soll ich in meinem nächsten Training machen? Nenne für jede Übung Gewicht und Wiederholungen auf Basis meiner letzten Einheiten."],
+  ["📈 Warum stagniere ich?", "Wo stagniere ich gerade und warum? Was soll ich konkret ändern?"],
+  ["🍽️ Ernährungstipps", "Wie passt meine Ernährung zu meinem Ziel? Gib mir konkrete Tipps und 3 einfache Mahlzeit-Ideen mit viel Eiweiß."],
+  ["📋 Plan verbessern", "Bewerte meinen Wochenplan für mein Ziel und Level. Was würdest du ändern (Übungen, Sätze, Verteilung)?"],
+];
+function pageCoach() {
+  const cfg = aiSettings(), hist = coachHistory();
+  let h = `<div class="hero"><div class="kicker">🤖 Dein KI-Coach</div><div class="hero-title" style="font-size:22px">Frag GIO</div>
+    <div class="sub">GIO kennt deine Trainings, Rekorde, Ernährung, Schlaf und Schritte und gibt dir persönliche Tipps.</div></div>`;
+  if (!cfg.key) return h + `<div class="alert info">Der Coach nutzt denselben API-Schlüssel wie die Foto-Erkennung. Richte ihn unter <b>Ernährungstagebuch → KI-Foto-Erkennung</b> ein.</div>
+    <button class="btn primary block" data-act="nav" data-page="food">Zur Einrichtung</button>`;
+  h += `<div class="chips">${COACH_QUICK.map(([l], i) => `<button class="chip" data-act="coach-quick" data-i="${i}"${ui.coachBusy ? " disabled" : ""}>${l}</button>`).join("")}</div>
+    <form data-form="coach" class="coach-ask"><input type="text" name="q" placeholder="Eigene Frage, z. B. Wie schaffe ich 100 kg Bankdrücken?" autocomplete="off"${ui.coachBusy ? " disabled" : ""}>
+      <button class="btn primary" type="submit"${ui.coachBusy ? " disabled" : ""} aria-label="Frage senden">➤</button></form>`;
+  if (ui.coachError) h += `<div class="alert error">${esc(ui.coachError)}</div>`;
+  if (ui.coachBusy) h += `<div class="card"><div class="ai-loading"><span class="spinner"></span> GIO denkt nach …</div><p class="small" style="margin:6px 0 0">${esc(ui.coachBusy)}</p></div>`;
+  const pairs = [];
+  for (let i = hist.length - 1; i >= 1; i -= 2) if (hist[i].role === "assistant") pairs.push([hist[i - 1], hist[i]]);
+  for (const [q, a] of pairs) {
+    h += `<div class="card coach-msg"><div class="coach-q">${esc(q.text.length > 140 ? q.text.slice(0, 140) + " …" : q.text)}</div>
+      <div class="coach-a">${coachFormat(a.text)}</div><div class="small">${new Date(a.at).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</div></div>`;
+  }
+  if (pairs.length) h += `<button class="btn block" data-act="coach-clear">Verlauf löschen</button>`;
+  h += `<p class="small" style="margin-top:12px">Hinweis: Für die Antwort werden deine App-Daten an die Claude-API gesendet. KI-Tipps ersetzen keine ärztliche Beratung.</p>`;
+  return h;
+}
+async function runCoach(q) {
+  if (ui.coachBusy) return;
+  ui.coachBusy = q; ui.coachError = null; render();
+  try { await coachAsk(q); } catch (e) { ui.coachError = e.message; }
+  ui.coachBusy = null;
+  if (ui.page === "coach") { render(); window.scrollTo(0, 0); }
+}
+
+// ======================================================================
+// Gesundheit & Gewohnheiten
+// ======================================================================
+function pageHealth() {
+  const day = ui.healthDate || todayISO(), d = dayData(day), t = healthTargets(), g = gSettings();
+  const label = day === todayISO() ? "Heute" : day === shiftDay(todayISO(), -1) ? "Gestern" : DAYS[weekdayIndex(new Date(day + "T12:00:00"))];
+  let h = `<div class="day-nav"><button class="icon-btn" data-act="health-day" data-d="-1" aria-label="Vortag">‹</button>
+    <button class="day-label" data-act="health-today"><b>${label}</b><span class="small">${fmtDate(day)}</span></button>
+    <button class="icon-btn" data-act="health-day" data-d="1" aria-label="Nächster Tag"${day >= todayISO() ? " disabled" : ""}>›</button></div>`;
+  // Wasser
+  const w = d.water || 0;
+  h += `<div class="card"><div class="card-head"><b>💧 Wasser</b><span class="small">Ziel ${fmtNum(t.water / 1000, 1)} l</span></div>
+    <div class="kcal-big" style="margin-top:6px">${fmtNum(w / 1000, 2)} <span class="small">l</span></div>
+    <div class="glasses">${Array.from({ length: Math.ceil(t.water / 250) }, (_, i) => `<span class="glass${i < Math.round(w / 250) ? " full" : ""}"></span>`).join("")}</div>
+    <div class="btn-row" style="grid-template-columns:1fr 1fr 64px"><button class="btn primary" data-act="water" data-ml="250">+ 250 ml</button>
+      <button class="btn" data-act="water" data-ml="500">+ 500 ml</button><button class="btn" data-act="water" data-ml="-250" aria-label="250 ml weniger">−</button></div></div>`;
+  // Werte
+  h += `<div class="metrics">
+    ${metric("👣 Schritte", d.steps ? fmtNum(d.steps) : "–", false, `Ziel ${fmtNum(t.steps)}${d.stepsSrc === "google" ? " · Fitbit" : ""}`)}
+    ${metric("😴 Schlaf", d.sleepMin ? fmtSleep(d.sleepMin) : "–", true, d.sleepMin ? `Tief ${d.deep || 0} · REM ${d.rem || 0} min${d.sleepSrc === "google" ? " · Fitbit" : ""}` : `Ziel ${fmtNum(t.sleep, 1)} h`)}
+    ${metric("❤️ Ruhepuls", d.rhr ? d.rhr + " bpm" : "–")}
+    ${metric("⚖️ Gewicht", (DB.bodyweight.find(b => b.date === day) || {}).weight ? fmtNum(DB.bodyweight.find(b => b.date === day).weight, 1) + " kg" : "–")}
+  </div>`;
+  if (d.sleepMin && (d.deep || d.rem || d.light)) {
+    const tot = (d.deep || 0) + (d.rem || 0) + (d.light || 0) + (d.awake || 0) || 1;
+    h += `<div class="card"><b>Schlafphasen</b><div class="stages">
+      ${[["deep", "Tief", "#3b2a8c"], ["light", "Leicht", "#8a7ae0"], ["rem", "REM", "#2f8fd8"], ["awake", "Wach", "#f0a35e"]].map(([k, l, c]) =>
+        d[k] ? `<span style="flex:${d[k]};background:${c}" title="${l}: ${d[k]} min"></span>` : "").join("")}</div>
+      <div class="legend">${[["deep", "Tief", "#3b2a8c"], ["light", "Leicht", "#8a7ae0"], ["rem", "REM", "#2f8fd8"], ["awake", "Wach", "#f0a35e"]].map(([k, l, c]) =>
+        `<span><i style="background:${c}"></i>${l} ${d[k] || 0} min (${Math.round((d[k] || 0) / tot * 100)} %)</span>`).join("")}</div>
+      <p class="small" style="margin:4px 0 0">Richtwerte Erwachsene: Tiefschlaf ca. 13–23 %, REM ca. 20–25 % der Nacht.</p></div>`;
+  }
+  // Google Health
+  const connected = gTokenValid();
+  h += `<div class="card g-card"><div class="card-head"><b>⌚ Fitbit / Google Health</b><span class="small">${g.lastSync ? "zuletzt " + new Date(g.lastSync).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "noch nie synchronisiert"}</span></div>`;
+  if (ui.gStatus) h += `<div class="alert ${ui.gStatus.errors.length ? (ui.gStatus.ok.length ? "warn" : "error") : "ok"}" style="margin:8px 0 0">${ui.gStatus.ok.map(esc).join("<br>")}${ui.gStatus.ok.length && ui.gStatus.errors.length ? "<br>" : ""}${ui.gStatus.errors.map(esc).join("<br>")}</div>`;
+  if (!g.clientId) h += `<p class="small" style="margin:8px 0">Hol dir Schritte, Schlaf und Ruhepuls automatisch von deinem Fitbit. Einmalig einrichten – Anleitung unten.</p>
+      <button class="btn block" data-act="g-setup">Einrichten</button>`;
+  else if (ui.gBusy) h += `<div class="ai-loading" style="margin-top:10px"><span class="spinner"></span> Hole Daten von Google Health …</div>`;
+  else h += `<button class="btn primary block" data-act="${connected ? "g-sync" : "g-connect"}" style="margin-top:10px">${connected ? "🔄 Jetzt synchronisieren" : "🔗 Mit Google verbinden & synchronisieren"}</button>
+      <p class="small" style="margin:6px 0 0">Google meldet dich aus Sicherheitsgründen nach 1 Stunde ab – danach einfach wieder auf „Verbinden“ tippen.</p>`;
+  h += `</div>`;
+  // manuell
+  h += `<details class="fold card"><summary>Werte von Hand eintragen</summary>
+    <form data-form="health-manual" style="margin-top:8px"><div class="grid2">
+      <label class="field"><span>Schritte</span><input type="text" inputmode="numeric" name="steps" value="${d.steps || ""}"></label>
+      <label class="field"><span>Schlaf (Stunden)</span><input type="text" inputmode="decimal" name="sleep" value="${d.sleepMin ? fmtNum(d.sleepMin / 60, 1) : ""}" placeholder="7,5"></label>
+      <label class="field"><span>Ruhepuls (bpm)</span><input type="text" inputmode="numeric" name="rhr" value="${d.rhr || ""}"></label>
+      <label class="field"><span>Wasser (ml)</span><input type="text" inputmode="numeric" name="water" value="${d.water || ""}"></label>
+    </div><button class="btn primary block" type="submit">Speichern</button></form></details>`;
+  // 7 Tage
+  const days7 = Array.from({ length: 7 }, (_, i) => shiftDay(todayISO(), i - 6));
+  const lab = x => `${DAYS[weekdayIndex(new Date(x + "T12:00:00"))].slice(0, 2)} ${fmtDate(x).slice(0, 6)}`;
+  h += `<h2>Letzte 7 Tage</h2>
+    <div class="card"><b>👣 Schritte</b><div style="margin-top:8px">${barsHtml(days7.map(x => ({ l: lab(x), v: dayData(x).steps || 0 })), { ref: t.steps })}</div></div>
+    <div class="card"><b>😴 Schlaf (Stunden)</b><div style="margin-top:8px">${barsHtml(days7.map(x => ({ l: lab(x), v: (dayData(x).sleepMin || 0) / 60 })), { ref: t.sleep, digits: 1 })}</div></div>
+    <div class="card"><b>💧 Wasser (Liter)</b><div style="margin-top:8px">${barsHtml(days7.map(x => ({ l: lab(x), v: (dayData(x).water || 0) / 1000 })), { ref: t.water / 1000, digits: 1 })}</div></div>`;
+  // Ziele
+  h += `<details class="fold card"><summary>🎯 Tagesziele ändern</summary><form data-form="health-goals" style="margin-top:8px"><div class="grid2">
+      <label class="field"><span>Wasser (ml)</span><input type="text" inputmode="numeric" name="water" value="${t.water}"></label>
+      <label class="field"><span>Schritte</span><input type="text" inputmode="numeric" name="steps" value="${t.steps}"></label>
+      <label class="field"><span>Schlaf (h)</span><input type="text" inputmode="decimal" name="sleep" value="${fmtNum(t.sleep, 1)}"></label></div>
+      <button class="btn primary block" type="submit">Ziele speichern</button></form></details>`;
+  // Einrichtung Google
+  const origin = location.origin, redirect = gRedirectUri();
+  h += `<details class="fold card" id="gSetup"${ui.gSetupOpen ? " open" : ""}><summary>⚙️ Fitbit / Google Health einrichten${g.clientId ? " · Client-ID gespeichert ✓" : ""}</summary>
+    <div class="small" style="margin-top:8px">Einmalig am PC (ca. 15 Minuten). Fitbit-Daten laufen seit November 2026 über die <b>Google Health API</b>.</div>
+    <ol class="small setup-steps">
+      <li>In der <b>Google-Health-/Fitbit-App</b> mit deinem Google-Konto angemeldet sein.</li>
+      <li><b>console.cloud.google.com</b> öffnen → oben „Projekt auswählen“ → <b>Neues Projekt</b> „GIO-Trainer“.</li>
+      <li>Suche oben: <b>Google Health API</b> → <b>Aktivieren</b>.</li>
+      <li><b>Google Auth Platform</b> (OAuth-Zustimmungsbildschirm) → Erste Schritte: App-Name „GIO-Trainer“, deine E-Mail, Zielgruppe <b>Extern</b>.</li>
+      <li><b>Zielgruppe → Testnutzer → Nutzer hinzufügen</b>: deine Google-E-Mail.</li>
+      <li><b>Datenzugriff → Bereiche hinzufügen</b>: nach „googlehealth“ suchen und diese 3 anhaken: <i>activity_and_fitness.readonly</i>, <i>sleep.readonly</i>, <i>health_metrics_and_measurements.readonly</i> → Aktualisieren → Speichern.</li>
+      <li><b>Clients → Client erstellen</b> → Typ <b>Webanwendung</b>.<br>
+        Autorisierte JavaScript-Quellen: <code class="copy">${esc(origin)}</code><br>
+        Autorisierte Weiterleitungs-URIs: <code class="copy">${esc(redirect)}</code></li>
+      <li>Die <b>Client-ID</b> (endet auf <i>.apps.googleusercontent.com</i>) kopieren und hier einfügen. Das Client-Secret brauchst du <b>nicht</b>.</li>
+    </ol>
+    <form data-form="g-settings">
+      <label class="field"><span>Client-ID</span><input type="text" name="clientId" value="${esc(g.clientId)}" placeholder="123-abc.apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <button class="btn primary block" type="submit">Speichern</button>
+      ${g.clientId ? '<button class="btn danger block" type="button" data-act="g-remove" style="margin-top:10px">Verbindung entfernen</button>' : ""}
+    </form>
+    <p class="small">Beim ersten Verbinden zeigt Google „Diese App wurde nicht überprüft“ – das ist bei privaten Apps normal: <b>Fortfahren</b> tippen. Die Daten gehen direkt von Google auf dein Handy.</p>
+  </details>`;
+  return h;
+}
+
+async function runGoogleSync() {
+  if (ui.gBusy) return;
+  ui.gBusy = true; ui.gStatus = null; if (ui.page === "health") render();
+  try { ui.gStatus = await gSync(7); }
+  catch (e) { ui.gStatus = { ok: [], errors: [e.message] }; }
+  ui.gBusy = false;
+  render();
+}
+
+// ======================================================================
+// Vorlagen & Begrüßung
+// ======================================================================
+function libEntry(name) {
+  for (const [g, list] of Object.entries(BASE_LIBRARY)) {
+    const e = list.find(x => x[0] === name);
+    if (e) return { muscle: g, name, sets: e[1], reps: e[2] };
+  }
+  return { muscle: "", name, sets: 3, reps: "8–12" };
+}
+function applyTemplate(id, level) {
+  const t = TEMPLATES.find(x => x.id === id); if (!t) return 0;
+  DB.workouts = [];
+  for (const [day, names] of t.days) {
+    const ex = names.map(libEntry).map(e => Object.assign(e, { sets: level === "Anfänger" ? Math.max(2, e.sets - 1) : e.sets }));
+    const groups = uniq(ex.map(e => e.muscle));
+    saveWorkout(day, groups.join(", "), level, DURATIONS[1], ex);
+  }
+  DB.profile.weekly_target = t.days.length;
+  return t.days.length;
+}
+function templateCards(name, checked) {
+  return TEMPLATES.map(t => `<label class="tpl"><input type="radio" name="${name}" value="${t.id}"${checked === t.id ? " checked" : ""}>
+    <span><b>${esc(t.name)}</b><span class="small">${esc(t.sub)}</span>
+    <span class="small tpl-days">${t.days.map(([d, n]) => `${d.slice(0, 2)}: ${n.length} Übungen`).join(" · ")}</span></span></label>`).join("");
+}
+function needsWelcome() {
+  return !DB.meta.onboarded && !DB.workouts.length && !DB.logs.length && !DB.profile.age;
+}
+function pageWelcome() {
+  const p = DB.profile;
+  return `<div class="hero"><div class="kicker">Willkommen beim GIO-Trainer 💪</div>
+    <div class="hero-title">In 1 Minute startklar</div>
+    <div class="sub">Ein paar Angaben – dann bekommst du deinen Trainingsplan und deine Ernährungsziele. Alles bleibt nur auf deinem Handy.</div></div>
+    <form data-form="welcome">
+      <div class="card"><h3 style="margin-bottom:10px">1. Über dich</h3>
+        <label class="field"><span>Vorname</span><input type="text" name="name" autocomplete="given-name" value="${esc(p.name)}"></label>
+        <label class="field"><span>Dein Ziel</span><select name="goal">${GOALS.map(g => opt(g, g, g === p.goal)).join("")}</select></label>
+        <div class="grid2">
+          <label class="field"><span>Erfahrung</span><select name="level">${LEVELS.map(l => opt(l, l, l === "Anfänger")).join("")}</select></label>
+          <label class="field"><span>Geschlecht</span><select name="sex">${["Männlich", "Weiblich"].map(x => opt(x, x, x === p.sex)).join("")}</select></label>
+          <label class="field"><span>Alter</span><input type="number" name="age" inputmode="numeric" min="14" max="100" placeholder="25"></label>
+          <label class="field"><span>Größe (cm)</span><input type="text" name="height" inputmode="decimal" placeholder="178"></label>
+          <label class="field"><span>Gewicht (kg)</span><input type="text" name="weight" inputmode="decimal" placeholder="75"></label>
+          <label class="field"><span>Alltag</span><select name="activity">${ACTIVITY.map(([a]) => opt(a, a.replace(/ \(.*\)/, ""), a === "Aktiv")).join("")}</select></label>
+        </div></div>
+      <div class="card"><h3 style="margin-bottom:10px">2. Dein Trainingsplan</h3>
+        ${templateCards("tpl", "full3")}
+        <label class="tpl"><input type="radio" name="tpl" value=""><span><b>Selbst zusammenstellen</b><span class="small">Ich erstelle meine Workouts selbst</span></span></label></div>
+      <button class="btn primary block" type="submit">Los geht's 🚀</button>
+    </form>
+    <div class="btn-row" style="margin-top:12px"><button class="btn" data-act="welcome-import">Backup importieren</button><button class="btn" data-act="welcome-skip">Überspringen</button></div>`;
+}
+function pageTemplates() {
+  return `<p class="muted" style="margin-top:0">Wähle einen fertigen Plan. Du kannst danach jede Übung anpassen. <b>Dein aktueller Wochenplan wird ersetzt</b> – deine Trainingshistorie bleibt erhalten.</p>
+    <form data-form="template" class="card">${templateCards("tpl", "")}
+      <label class="field" style="margin-top:10px"><span>Erfahrung</span><select name="level">${LEVELS.map(l => opt(l, l, l === DB.profile.level)).join("")}</select></label>
+      <button class="btn primary block" type="submit">Plan übernehmen</button></form>`;
+}
+async function shareApp() {
+  const url = location.origin + location.pathname.replace(/index\.html$/, "");
+  const data = { title: "GIO-Trainer", text: "Mein Fitness-Trainer als App – kostenlos, ohne Konto. In Safari öffnen → Teilen → „Zum Home-Bildschirm“:", url };
+  try {
+    if (navigator.share) { await navigator.share(data); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(url); toast("Link kopiert – jetzt z. B. in WhatsApp einfügen."); }
+  catch (e) { prompt("Link zum Kopieren:", url); }
 }
 
 // ======================================================================
@@ -626,12 +882,15 @@ function pageMore() {
   const item = (page, icon, label, sub) => `<div class="list-row" data-act="nav" data-page="${page}">
     <span class="mi">${icon}</span><div class="grow">${label}<div class="small" style="font-weight:400">${sub}</div></div><span class="chev">›</span></div>`;
   return `<div class="card menu">
+    ${item("coach", "🤖", "KI-Coach", "Wochenauswertung, Fragen, Tipps")}
     ${item("create", "➕", "Workout erstellen", "Übungen vorschlagen lassen")}
     ${item("atlas", "🫀", "Übungen & Muskelatlas", "Bibliothek, eigene Übungen")}
     ${item("food", "🍽️", "Ernährungstagebuch", "Kalorien & Eiweiß pro Tag")}
+    ${item("health", "💧", "Gesundheit & Gewohnheiten", "Wasser, Schlaf, Schritte · Fitbit")}
     ${item("profile", "👤", "Profil & Ziele", "Kalorien- und Makro-Richtwerte")}
     ${item("data", "💾", "Daten & Backup", "Sichern, Import vom PC")}
   </div>
+  <button class="btn primary block" data-act="share-app" style="margin-bottom:10px">📤 App mit Freunden teilen</button>
   <button class="btn block" data-act="force-update" style="margin-bottom:10px">🔄 Nach Update suchen</button>
   <p class="small" style="text-align:center">GIO-Trainer ${APP_VERSION} · läuft auf deinem iPhone · ${isStandalone() ? "als App installiert" : "im Browser"}</p>`;
 }
@@ -943,6 +1202,38 @@ const ACTIONS = {
   "rest-stop": () => { clearInterval(rest.timer); rest.end = 0; $("#restTimer").hidden = true; },
   "discard-draft": () => { if (confirm("Eingaben verwerfen und mit den Werten vom letzten Mal neu starten?")) { clearDraft(); render(); } },
   "ai-setup": () => { ui.aiSetupOpen = true; render(); setTimeout(() => { const d = $("#aiSettings"); if (d) d.scrollIntoView({ behavior: "smooth" }); }, 30); },
+  "share-app": () => shareApp(),
+  "coach-quick": el => runCoach(COACH_QUICK[Number(el.dataset.i)][1]),
+  "coach-clear": () => { if (confirm("Coach-Verlauf löschen?")) { coachSave([]); render(); } },
+  water: el => {
+    const iso = ui.page === "health" ? (ui.healthDate || todayISO()) : todayISO();
+    const cur = dayData(iso).water || 0, next = Math.max(0, cur + Number(el.dataset.ml));
+    setDay(iso, { water: next }); saveData();
+    const t = healthTargets();
+    if (cur < t.water && next >= t.water) toast("💧 Trinkziel erreicht – super!"); else if (Number(el.dataset.ml) > 0) toast(`+${el.dataset.ml} ml Wasser`);
+    render();
+  },
+  "health-day": el => { ui.healthDate = shiftDay(ui.healthDate || todayISO(), Number(el.dataset.d)); ui.gStatus = null; render(); },
+  "health-today": () => { ui.healthDate = todayISO(); render(); },
+  "g-setup": () => { ui.gSetupOpen = true; render(); setTimeout(() => { const d = $("#gSetup"); if (d) d.scrollIntoView({ behavior: "smooth" }); }, 30); },
+  "g-connect": () => { sessionSet("gio-page", "health"); gConnect(); },
+  "g-sync": () => runGoogleSync(),
+  "g-remove": () => {
+    if (!confirm("Google-Verbindung von diesem Gerät entfernen? Bereits geholte Werte bleiben erhalten.")) return;
+    gSave({ clientId: "", token: "", exp: 0, lastSync: 0 }); ui.gStatus = null; render();
+  },
+  "welcome-skip": () => { DB.meta.onboarded = true; saveData(); go("dashboard"); },
+  "welcome-import": () => { DB.meta.onboarded = true; saveData(); go("data"); },
+  "ai-mode": el => { ui.aiMode = el.dataset.m; if (ui.foodAI && ui.foodAI.status !== "loading") ui.foodAI = null; render(); },
+  "label-amount": el => { ui.foodAI.amount = Number(el.dataset.v); render(); },
+  "label-add": () => {
+    const a = ui.foodAI; if (!a || !a.label) return;
+    const inp = $("#labelAmount"), amt = inp ? parseNum(inp.value) : a.amount;
+    if (!(amt > 0)) { toast("Bitte eine Menge eingeben.", "error"); return; }
+    const v = labelValues(a.label, amt);
+    DB.food.push(Object.assign({ id: newId(), date: ui.foodDate || todayISO(), name: `${a.label.name} (${fmtNum(amt)} ${a.label.unit})` }, v));
+    saveData(); ui.foodAI = null; toast(`${a.label.name} eingetragen.`); render();
+  },
   "ai-photo": () => { const h = $("#aiHint"); ui.foodAI = { hint: h ? h.value : (ui.foodAI && ui.foodAI.hint) || "" }; render(); $("#mealPhoto").click(); },
   "ai-factor": el => { ui.foodAI.factor = Number(el.dataset.f); render(); },
   "ai-add": () => {
@@ -1084,6 +1375,52 @@ const FORMS = {
     });
     saveData(); toast("Trainingseinheit aktualisiert."); render();
   },
+  coach: f => {
+    const q = (new FormData(f).get("q") || "").trim();
+    if (!q) { toast("Bitte eine Frage eingeben.", "error"); return; }
+    runCoach(q);
+  },
+  "health-manual": f => {
+    const fd = new FormData(f), iso = ui.healthDate || todayISO(), patch = {};
+    const st = parseNum(fd.get("steps")), sl = parseNum(fd.get("sleep")), rh = parseNum(fd.get("rhr")), wa = parseNum(fd.get("water"));
+    patch.steps = st ? Math.round(st) : undefined; if (st) patch.stepsSrc = "manual";
+    patch.sleepMin = sl ? Math.round(sl * 60) : undefined; if (sl) patch.sleepSrc = "manual";
+    patch.rhr = rh ? Math.round(rh) : undefined; patch.water = wa ? Math.round(wa) : undefined;
+    setDay(iso, patch); saveData(); toast("Gespeichert."); render();
+  },
+  "health-goals": f => {
+    const fd = new FormData(f), p = DB.profile;
+    p.water_target = Math.round(parseNum(fd.get("water"))) || null;
+    p.steps_target = Math.round(parseNum(fd.get("steps"))) || null;
+    p.sleep_target = parseNum(fd.get("sleep")) || null;
+    saveData(); toast("Ziele gespeichert."); render();
+  },
+  "g-settings": f => {
+    const id = (new FormData(f).get("clientId") || "").trim();
+    if (id && !/\.apps\.googleusercontent\.com$/.test(id)) { toast("Die Client-ID endet normalerweise auf .apps.googleusercontent.com", "error"); return; }
+    const g = gSettings(); g.clientId = id; if (!id) { g.token = ""; g.exp = 0; } gSave(g);
+    ui.gSetupOpen = false; toast(id ? "Client-ID gespeichert – jetzt verbinden." : "Gespeichert."); render(); window.scrollTo(0, 0);
+  },
+  welcome: f => {
+    const fd = new FormData(f), p = DB.profile;
+    const n = (v, lo, hi) => { const x = parseNum(v); return x ? Math.min(hi, Math.max(lo, x)) : null; };
+    Object.assign(p, { name: (fd.get("name") || "").trim(), goal: fd.get("goal"), level: fd.get("level"), sex: fd.get("sex"),
+      age: n(fd.get("age"), 14, 100) && Math.round(n(fd.get("age"), 14, 100)), height: n(fd.get("height"), 100, 230),
+      weight: n(fd.get("weight"), 30, 300), activity: fd.get("activity") });
+    if (p.weight) logBodyweight(p.weight);
+    const tpl = fd.get("tpl");
+    const days = tpl ? applyTemplate(tpl, p.level) : 0;
+    DB.meta.onboarded = true; saveData();
+    toast(days ? `Dein Plan mit ${days} Trainingstagen ist fertig!` : "Profil gespeichert. Erstelle jetzt dein erstes Workout.");
+    go(days ? "dashboard" : "create");
+  },
+  template: f => {
+    const fd = new FormData(f), id = fd.get("tpl");
+    if (!id) { toast("Bitte eine Vorlage auswählen.", "error"); return; }
+    if (DB.workouts.length && !confirm("Deinen aktuellen Wochenplan durch die Vorlage ersetzen?")) return;
+    const days = applyTemplate(id, fd.get("level")); saveData();
+    toast(`Vorlage übernommen: ${days} Trainingstage.`); go("plan");
+  },
   "ai-settings": f => {
     const fd = new FormData(f), cur = aiSettings();
     const key = (fd.get("key") || "").trim();
@@ -1163,6 +1500,13 @@ document.addEventListener("submit", ev => {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   FORMS[f.dataset.form](f);
 });
+document.addEventListener("input", ev => {
+  if (ev.target.id === "labelAmount" && ui.foodAI && ui.foodAI.label) {
+    const amt = parseNum(ev.target.value);
+    ui.foodAI.amount = amt;
+    const c = $("#labelCalc"); if (c) c.innerHTML = labelCalcText(ui.foodAI.label, amt);
+  }
+});
 document.addEventListener("toggle", ev => {
   const d = ev.target;
   if (d.tagName !== "DETAILS" || !d.dataset.howto || !ui.howtoOpen) return;
@@ -1185,12 +1529,24 @@ document.addEventListener("change", ev => {
   if (el && CHANGES[el.dataset.change]) CHANGES[el.dataset.change](el);
 });
 
+function sessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* egal */ } }
+
 // ---------------- Start ----------------
 (function start() {
   let page = "dashboard";
   try { page = sessionStorage.getItem("gio-page") || page; } catch (e) { /* egal */ }
   ui.page = PAGES[page] ? page : "dashboard";
-  render();
+  if (needsWelcome()) ui.page = "welcome";
+  const back = gHandleRedirect();
+  if (back) {
+    ui.page = "health";
+    if (back.error) { ui.gStatus = { ok: [], errors: [back.error] }; render(); }
+    else { render(); runGoogleSync(); }
+  } else {
+    render();
+    const g = gSettings();
+    if (gTokenValid() && Date.now() - (g.lastSync || 0) > 15 * 60000) runGoogleSync();
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
