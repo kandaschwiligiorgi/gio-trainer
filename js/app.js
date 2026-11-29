@@ -47,6 +47,7 @@ function render() {
   main.innerHTML = p.render();
   bindCharts(main);
   if (ui.page === "track") bindTrack();
+  syncAnims(main);
 }
 
 // ---------------- Toast ----------------
@@ -237,8 +238,12 @@ function pageTrack() {
     <p class="small" style="margin-top:-4px">Vorausgefüllt mit den Werten deiner letzten Einheit. Sätze mit 0 Wdh. werden nicht gespeichert. ⏱ startet die Pause.</p>
     <form data-form="track-save" id="trackForm">
     <label class="field"><span>Trainingsdatum</span><input type="date" name="date" value="${esc(d ? d.date : todayISO())}" max="2100-12-31"></label>`;
+  if (!ui.howtoOpen) ui.howtoOpen = new Set(w.exercises.length ? [w.exercises[0].name] : []);
   w.exercises.forEach((e, idx) => {
-    h += `<div class="card"><b>${esc(e.name)}</b> <span class="small">· Ziel ${e.sets} × ${esc(e.reps)}</span>`;
+    const [prim, sec] = MUSCLE_MAP[e.name] || [[e.muscle].filter(m => GROUPS.includes(m)), []];
+    h += `<div class="card"><b>${esc(e.name)}</b> <span class="small">· Ziel ${e.sets} × ${esc(e.reps)}</span>
+      <details class="fold howto-fold" data-howto="${esc(e.name)}"${ui.howtoOpen.has(e.name) ? " open" : ""}>
+        <summary>So geht's & Muskeln</summary>${howtoHtml(e.name, prim, sec)}</details>`;
     for (let sn = 1; sn <= (parseInt(e.sets, 10) || 1); sn++) {
       const key = `${idx}_${sn}`;
       let [pw, pr] = lastSetValues(e.name, sn);
@@ -474,6 +479,7 @@ function pageAtlas() {
         <figure><figcaption>Rückansicht</figcaption>${bodySvg(BACK, primary, secondary)}</figure></div>
       <p style="margin:12px 0 4px"><b>Hauptmuskeln:</b> ${esc(primary.join(", ") || "–")}</p>
       <p style="margin:0"><b>Unterstützende Muskeln:</b> ${esc(secondary.join(", ") || "–")}</p></div>
+      <div class="card"><h3 style="margin-bottom:8px">So geht's</h3>${howtoHtml(a.exercise, primary, secondary, { noAtlas: true })}</div>
       <p class="small">Schematische Darstellung – kein medizinisch exaktes Anatomiemodell.</p>`;
   } else if (a.tab === "lib") {
     h += `<div class="chips">${Object.keys(LIB).map(g =>
@@ -621,7 +627,7 @@ const ACTIONS = {
   back: () => go(PAGES[ui.page].back || "dashboard"),
   "hide-install": () => { DB.meta.hide_install = true; saveData(); render(); },
   "new-workout": () => { ui.create = null; go("create"); },
-  "start-workout": el => { ui.trackId = Number(el.dataset.id); go("track"); },
+  "start-workout": el => { ui.trackId = Number(el.dataset.id); ui.howtoOpen = null; go("track"); },
   "remove-ex": el => {
     const w = DB.workouts.find(x => x.id === Number(el.dataset.wid)); if (!w) return;
     w.exercises = w.exercises.filter(e => e.id !== Number(el.dataset.id)); saveData(); render();
@@ -777,7 +783,7 @@ const CHANGES = {
       el.value = String(ui.trackId); return;
     }
     if (draft && draft.workoutId !== Number(el.value)) clearDraft();
-    ui.trackId = Number(el.value); render();
+    ui.trackId = Number(el.value); ui.howtoOpen = null; render();
   },
   "progress-ex": el => { ui.progress.exercise = el.value; render(); },
   "progress-log": el => { ui.progress.logId = Number(el.value); render(); },
@@ -797,6 +803,11 @@ document.addEventListener("submit", ev => {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   FORMS[f.dataset.form](f);
 });
+document.addEventListener("toggle", ev => {
+  const d = ev.target;
+  if (d.tagName !== "DETAILS" || !d.dataset.howto || !ui.howtoOpen) return;
+  if (d.open) ui.howtoOpen.add(d.dataset.howto); else ui.howtoOpen.delete(d.dataset.howto);
+}, true);
 document.addEventListener("change", ev => {
   if (ev.target.id === "importFile") {
     const file = ev.target.files && ev.target.files[0];

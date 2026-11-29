@@ -1,8 +1,8 @@
 /* GIO-Trainer Service Worker: macht die App offline nutzbar */
-const CACHE = "gio-trainer-v2.0.0";
+const CACHE = "gio-trainer-v2.1.0";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
-  "js/data.js", "js/store.js", "js/charts.js", "js/app.js",
+  "js/data.js", "js/store.js", "js/charts.js", "js/anim.js", "js/app.js",
   "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png",
 ];
 self.addEventListener("install", e => {

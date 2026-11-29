@@ -221,3 +221,28 @@ table.simple td.num, table.simple th.num { text-align: right; }
   .metrics { grid-template-columns: repeat(4, 1fr); }
   .hero-title { font-size: 32px; }
 }
+
+/* ---------- Übungsanleitung (Animation) ---------- */
+.howto { padding-top: 8px; }
+.anim { background: var(--anim-bg); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; overflow: hidden; }
+.anim-svg { display: block; width: 100%; height: auto; max-height: 260px; }
+.anim-svg .fig, .anim-svg .fig-far { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 8; }
+.anim-svg .fig { stroke: var(--fig); }
+.anim-svg .fig-thick { stroke-width: 13; }
+.anim-svg .fig-far { stroke: var(--fig-far); }
+.anim-svg .fig-head { fill: var(--fig); }
+.anim-svg .fig-torso { fill: var(--fig); stroke: var(--fig); stroke-width: 6; stroke-linejoin: round; }
+.anim-svg .eq { fill: var(--eq); }
+.anim-svg .eq-line { stroke: var(--eq); fill: none; }
+.anim-svg .eq-plate { fill: var(--eq-dark); }
+.anim-svg .eq-hub { fill: var(--anim-bg); }
+.anim-svg .cable { stroke: var(--eq); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.anim-svg .floor { stroke: var(--eq); stroke-width: 2; }
+.atlas-sm { max-width: 320px; margin: 0 auto; }
+.tips { margin: 10px 0 12px; padding-left: 20px; font-size: 14px; }
+.tips li { margin-bottom: 4px; }
+.howto-fold > summary::before { content: "▶ " !important; }
+.howto-fold[open] > summary::before { content: "▼ " !important; }
+:root { --anim-bg: #f3f7f5; --fig: #16845b; --fig-far: #9fcfb8; --eq: #9aa5a0; --eq-dark: #4b5752; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --anim-bg: #131b18; --fig: #3fbf8a; --fig-far: #2a6b50; --eq: #5f6d67; --eq-dark: #aab6b0; } }
+:root[data-theme="dark"] { --anim-bg: #131b18; --fig: #3fbf8a; --fig-far: #2a6b50; --eq: #5f6d67; --eq-dark: #aab6b0; }
