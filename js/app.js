@@ -531,17 +531,47 @@ function pageFood() {
       ${t ? `<div class="kcal-left ${left < 0 ? "over" : ""}">${left >= 0 ? `noch ${fmtNum(left)}` : `${fmtNum(-left)} drüber`}</div>` : ""}</div>
       ${t ? `<div class="progress big"><div style="width:${Math.min(100, tot.kcal / t.kcal * 100)}%${left < 0 ? ";background:var(--warn)" : ""}"></div></div>` : ""}
       ${macroBar("Eiweiß", tot.p, t && t.protein, "g")}${macroBar("Kohlenhydrate", tot.c, t && t.carbs, "g")}${macroBar("Fett", tot.f, t && t.fat, "g")}</div>`;
+  // ---- Foto-Erkennung ----
+  const ai = ui.foodAI || {}, aiCfg = aiSettings();
+  h += `<div class="card ai-card"><input type="file" id="mealPhoto" accept="image/*" hidden>
+    <div class="card-head"><b>📷 Mahlzeit fotografieren</b><span class="small">KI schätzt die Nährwerte</span></div>`;
+  if (!aiCfg.key) {
+    h += `<p class="small" style="margin:6px 0 10px">Einmalig einrichten: Trag unten bei „KI-Foto-Erkennung“ deinen API-Schlüssel ein.</p>
+      <button class="btn block" data-act="ai-setup">Jetzt einrichten</button>`;
+  } else if (ai.status === "loading") {
+    h += `<div class="ai-row">${ai.thumb ? `<img src="${ai.thumb}" alt="Dein Foto" class="ai-thumb">` : ""}
+      <div class="ai-loading"><span class="spinner"></span> Analysiere dein Essen …</div></div>`;
+  } else if (ai.status === "done" && ai.result) {
+    const r = ai.result, k = ai.factor || 1;
+    h += `<div class="ai-row">${ai.thumb ? `<img src="${ai.thumb}" alt="Dein Foto" class="ai-thumb">` : ""}
+      <div><b>${esc(r.name)}</b><div class="small">${fmtNum(r.kcal * k)} kcal · ${fmtNum(r.protein * k)} g Eiweiß · ${fmtNum(r.carbs * k)} g KH · ${fmtNum(r.fat * k)} g Fett</div>
+      <div class="small">Sicherheit: ${esc(r.confidence || "mittel")}</div></div></div>
+      ${r.items.length ? `<table class="simple" style="margin-top:8px"><thead><tr><th>Erkannt</th><th class="num">g</th><th class="num">kcal</th><th class="num">Eiweiß</th></tr></thead><tbody>
+        ${r.items.map(i => `<tr><td>${esc(i.name)}</td><td class="num">${fmtNum(i.grams * k)}</td><td class="num">${fmtNum(i.kcal * k)}</td><td class="num">${fmtNum(i.protein * k, 1)}</td></tr>`).join("")}</tbody></table>` : ""}
+      ${r.note ? `<p class="small" style="margin:8px 0 0">ℹ️ ${esc(r.note)}</p>` : ""}
+      <div class="small" style="font-weight:650;margin:10px 0 6px">Portion anpassen</div>
+      <div class="chips">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(f => `<button class="chip${f === k ? " on" : ""}" data-act="ai-factor" data-f="${f}">${fmtNum(f * 100)} %</button>`).join("")}</div>
+      <div class="btn-row"><button class="btn primary" data-act="ai-add">✓ Eintragen</button><button class="btn" data-act="ai-photo">Neues Foto</button></div>
+      <p class="small" style="margin:0">Schätzwerte – passe sie bei Bedarf unten unter „Neue Mahlzeit eintragen“ an.</p>`;
+  } else {
+    if (ai.status === "error") h += `<div class="alert error" style="margin:8px 0">${esc(ai.error)}</div>`;
+    h += `<label class="field" style="margin-top:8px"><span>Zusatzinfo (optional)</span><input type="text" id="aiHint" value="${esc(ai.hint || "")}" placeholder="z. B. 200 g Reis, mit Olivenöl gebraten" autocomplete="off"></label>
+      <button class="btn primary block" data-act="ai-photo">📷 Foto aufnehmen oder auswählen</button>`;
+  }
+  h += `</div>`;
   const quick = recentFoods();
   if (quick.length) h += `<div class="small" style="font-weight:650;margin:4px 0 6px">Schnell eintragen</div>
     <div class="chips">${quick.map(q => `<button class="chip" data-act="food-quick" data-name="${esc(q.name)}">＋ ${esc(q.name)} <span class="small">${fmtNum(q.kcal)}</span></button>`).join("")}</div>`;
-  h += `<details class="fold card" style="margin-top:0"${quick.length ? "" : " open"}><summary>Neue Mahlzeit eintragen</summary>
+  const pre = ai.status === "done" && ai.result ? ai.result : null, kf = ai.factor || 1;
+  const pv = v => pre ? esc(fmtNum(v * kf, 1)) : "";
+  h += `<details class="fold card" style="margin-top:0"${quick.length && !pre ? "" : " open"}><summary>Neue Mahlzeit eintragen</summary>
     <form data-form="food" style="margin-top:8px">
-      <label class="field"><span>Was?</span><input type="text" name="name" placeholder="z. B. Haferflocken mit Milch" autocomplete="off"></label>
+      <label class="field"><span>Was?</span><input type="text" name="name" placeholder="z. B. Haferflocken mit Milch" autocomplete="off" value="${pre ? esc(pre.name) : ""}"></label>
       <div class="grid2">
-        <label class="field"><span>Kalorien (kcal)</span><input type="text" inputmode="decimal" name="kcal" placeholder="450"></label>
-        <label class="field"><span>Eiweiß (g)</span><input type="text" inputmode="decimal" name="p" placeholder="25"></label>
-        <label class="field"><span>Kohlenhydrate (g)</span><input type="text" inputmode="decimal" name="c" placeholder="optional"></label>
-        <label class="field"><span>Fett (g)</span><input type="text" inputmode="decimal" name="f" placeholder="optional"></label>
+        <label class="field"><span>Kalorien (kcal)</span><input type="text" inputmode="decimal" name="kcal" placeholder="450" value="${pre ? esc(fmtNum(pre.kcal * kf)) : ""}"></label>
+        <label class="field"><span>Eiweiß (g)</span><input type="text" inputmode="decimal" name="p" placeholder="25" value="${pv(pre && pre.protein)}"></label>
+        <label class="field"><span>Kohlenhydrate (g)</span><input type="text" inputmode="decimal" name="c" placeholder="optional" value="${pv(pre && pre.carbs)}"></label>
+        <label class="field"><span>Fett (g)</span><input type="text" inputmode="decimal" name="f" placeholder="optional" value="${pv(pre && pre.fat)}"></label>
       </div>
       <button class="btn primary block" type="submit">Eintragen</button></form></details>`;
   h += `<h2>Mahlzeiten</h2>`;
@@ -557,7 +587,36 @@ function pageFood() {
   const logged = week.filter(w => w.v > 0);
   h += `<h2>Letzte 7 Tage</h2><div class="card">${barsHtml(week, { ref: t ? Math.round(t.kcal) : 0 })}
     <p class="small" style="margin:8px 0 0">${logged.length ? `Ø ${fmtNum(logged.reduce((n, w) => n + w.v, 0) / logged.length)} kcal an ${logged.length} eingetragenen Tagen` : "Noch keine Einträge diese Woche."}${t ? ` · Strich = Ziel ${fmtNum(t.kcal)} kcal` : ""}</p></div>`;
+  h += `<details class="fold card" id="aiSettings"${ui.aiSetupOpen ? " open" : ""}><summary>⚙️ KI-Foto-Erkennung${aiCfg.key ? " · eingerichtet ✓" : ""}</summary>
+    <form data-form="ai-settings" style="margin-top:8px">
+      <p class="small" style="margin-top:0">Die Foto-Erkennung nutzt die Claude-API von Anthropic. Du brauchst einen eigenen API-Schlüssel mit etwas Guthaben – ein Foto kostet nur Bruchteile eines Cents.
+      Der Schlüssel bleibt nur auf diesem Gerät und kommt nicht ins Backup.</p>
+      <ol class="small" style="padding-left:18px">
+        <li>Auf <b>platform.claude.com</b> anmelden und unter Billing Guthaben aufladen.</li>
+        <li>Unter <b>API Keys</b> → „Create Key“ einen Schlüssel erstellen und kopieren.</li>
+        <li>Hier einfügen und speichern.</li></ol>
+      <label class="field"><span>API-Schlüssel${aiCfg.key ? ` (gespeichert: ${esc(aiMaskedKey(aiCfg.key))})` : ""}</span>
+        <input type="password" name="key" placeholder="${aiCfg.key ? "neuen Schlüssel einfügen, um zu ersetzen" : "sk-ant-…"}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="field"><span>KI-Modell</span><select name="model">${AI_MODELS.map(([v, l]) => opt(v, l, v === aiCfg.model)).join("")}</select></label>
+      <button class="btn primary block" type="submit">Speichern</button>
+      ${aiCfg.key ? '<button class="btn danger block" type="button" data-act="ai-remove" style="margin-top:10px">Schlüssel von diesem Gerät löschen</button>' : ""}
+      <p class="small">Teile deinen Schlüssel nicht – über ihn wird dein Guthaben abgerechnet. Freunde können sich einen eigenen anlegen.</p>
+    </form></details>`;
   return h;
+}
+
+async function runMealAnalysis(file) {
+  const hint = (ui.foodAI && ui.foodAI.hint) || "";
+  try {
+    const img = await shrinkImage(file);
+    ui.foodAI = { status: "loading", thumb: img.thumb, hint };
+    if (ui.page === "food") render();
+    const result = await analyzeMeal(img.b64, hint);
+    ui.foodAI = { status: "done", thumb: img.thumb, hint, result, factor: 1 };
+  } catch (e) {
+    ui.foodAI = { status: "error", hint, error: e && e.message ? e.message : String(e) };
+  }
+  if (ui.page === "food") render();
 }
 
 // ======================================================================
@@ -883,6 +942,19 @@ const ACTIONS = {
   "rest-minus": () => { rest.end -= 15000; restTick(); },
   "rest-stop": () => { clearInterval(rest.timer); rest.end = 0; $("#restTimer").hidden = true; },
   "discard-draft": () => { if (confirm("Eingaben verwerfen und mit den Werten vom letzten Mal neu starten?")) { clearDraft(); render(); } },
+  "ai-setup": () => { ui.aiSetupOpen = true; render(); setTimeout(() => { const d = $("#aiSettings"); if (d) d.scrollIntoView({ behavior: "smooth" }); }, 30); },
+  "ai-photo": () => { const h = $("#aiHint"); ui.foodAI = { hint: h ? h.value : (ui.foodAI && ui.foodAI.hint) || "" }; render(); $("#mealPhoto").click(); },
+  "ai-factor": el => { ui.foodAI.factor = Number(el.dataset.f); render(); },
+  "ai-add": () => {
+    const a = ui.foodAI; if (!a || !a.result) return;
+    const r = a.result, k = a.factor || 1, r1 = v => Math.round(v * k * 10) / 10;
+    DB.food.push({ id: newId(), date: ui.foodDate || todayISO(), name: r.name, kcal: Math.round(r.kcal * k), p: r1(r.protein), c: r1(r.carbs), f: r1(r.fat) });
+    saveData(); ui.foodAI = null; toast(`${r.name} eingetragen.`); render();
+  },
+  "ai-remove": () => {
+    if (!confirm("API-Schlüssel von diesem Gerät löschen?")) return;
+    aiSave({ key: "", model: aiSettings().model }); toast("Schlüssel gelöscht."); render();
+  },
   "food-day": el => { ui.foodDate = shiftDay(ui.foodDate || todayISO(), Number(el.dataset.d)); render(); },
   "food-today": () => { ui.foodDate = todayISO(); render(); },
   "food-quick": el => {
@@ -1012,6 +1084,13 @@ const FORMS = {
     });
     saveData(); toast("Trainingseinheit aktualisiert."); render();
   },
+  "ai-settings": f => {
+    const fd = new FormData(f), cur = aiSettings();
+    const key = (fd.get("key") || "").trim();
+    if (key && !/^sk-ant-/.test(key)) { toast("Das sieht nicht wie ein Anthropic-Schlüssel aus (beginnt mit sk-ant-).", "error"); return; }
+    aiSave({ key: key || cur.key, model: fd.get("model") || cur.model });
+    ui.aiSetupOpen = false; toast(key ? "KI-Foto-Erkennung eingerichtet." : "Gespeichert."); render(); window.scrollTo(0, 0);
+  },
   food: f => {
     const fd = new FormData(f);
     const name = (fd.get("name") || "").trim(), kcal = parseNum(fd.get("kcal"));
@@ -1090,6 +1169,12 @@ document.addEventListener("toggle", ev => {
   if (d.open) ui.howtoOpen.add(d.dataset.howto); else ui.howtoOpen.delete(d.dataset.howto);
 }, true);
 document.addEventListener("change", ev => {
+  if (ev.target.id === "mealPhoto") {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (file) runMealAnalysis(file);
+    return;
+  }
   if (ev.target.id === "importFile") {
     const file = ev.target.files && ev.target.files[0];
     ev.target.value = "";

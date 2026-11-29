@@ -326,3 +326,11 @@ table.simple td.num, table.simple th.num { text-align: right; }
 .macro-top { display: flex; justify-content: space-between; font-size: 14px; }
 .chip .small { color: inherit; opacity: .7; }
 details.fold.card > summary { padding: 0; }
+
+/* ---------- Foto-Erkennung ---------- */
+.ai-card { border-color: var(--green-line); background: linear-gradient(160deg, var(--card) 60%, var(--green-soft)); }
+.ai-row { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+.ai-thumb { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; flex: none; }
+.ai-loading { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--muted); }
+.spinner { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--green); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

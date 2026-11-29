@@ -1,7 +1,7 @@
 /* GIO-Trainer – Stammdaten (1:1 aus Version 1.0 übernommen) */
 "use strict";
 
-const APP_VERSION = "2.2";
+const APP_VERSION = "2.3";
 
 const GROUPS = ["Brust", "Rücken", "Schulter", "Bizeps", "Trizeps", "Beine", "Gesäß", "Bauch"];
 
