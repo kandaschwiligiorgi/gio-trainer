@@ -451,6 +451,7 @@ function pageMore() {
     ${item("profile", "👤", "Profil & Ziele", "Kalorien- und Makro-Richtwerte")}
     ${item("data", "💾", "Daten & Backup", "Sichern, Import vom PC")}
   </div>
+  <button class="btn block" data-act="force-update" style="margin-bottom:10px">🔄 Nach Update suchen</button>
   <p class="small" style="text-align:center">GIO-Trainer ${APP_VERSION} · läuft auf deinem iPhone · ${isStandalone() ? "als App installiert" : "im Browser"}</p>`;
 }
 
@@ -667,6 +668,17 @@ const ACTIONS = {
   },
   "export-csv": () => shareOrDownload("gio_trainer_training.csv", trainingCSV(), "text/csv"),
   "pick-file": () => $("#importFile").click(),
+  "force-update": async () => {
+    toast("Suche nach Update …");
+    try {
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.unregister()));
+      }
+      if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); }
+    } catch (e) { /* trotzdem neu laden */ }
+    location.reload();
+  },
   "undo-restore": () => {
     let s; try { s = JSON.parse(storageGet(SAFETY_KEY) || "null"); } catch (e) { s = null; }
     if (!s || !s.data) return;
@@ -827,7 +839,16 @@ document.addEventListener("change", ev => {
   render();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+      reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+    // Neue Version aktiv -> einmal neu laden, damit sie sofort sichtbar ist
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloaded || ui.page === "track") return;
+      reloaded = true; location.reload();
+    });
   }
   let resizeT, lastW = innerWidth;
   addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => {
