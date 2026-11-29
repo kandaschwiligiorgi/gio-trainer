@@ -1,7 +1,7 @@
 /* GIO-Trainer – Stammdaten (1:1 aus Version 1.0 übernommen) */
 "use strict";
 
-const APP_VERSION = "2.4";
+const APP_VERSION = "2.5";
 
 const GROUPS = ["Brust", "Rücken", "Schulter", "Bizeps", "Trizeps", "Beine", "Gesäß", "Bauch"];
 
@@ -161,3 +161,51 @@ const TEMPLATES = [
     ["Donnerstag", ["Beinstrecker", "Kabelrudern", "Schulterdrücken", "Hip Thrust", "Trizepsdrücken am Kabel", "Cable Crunches"]],
   ] },
 ];
+
+// ---------------- Geräte & Alternativen (für „Übung tauschen“) ----------------
+const EQUIP = {
+  "Bankdrücken Langhantel": "Langhantel + Bank", "Schrägbankdrücken Kurzhanteln": "Kurzhanteln + Schrägbank",
+  "Brustpresse": "Maschine", "Cable Flys": "Kabelzug", "Liegestütze": "ohne Gerät",
+  "Latzug zur Brust": "Maschine", "Klimmzüge": "Klimmzugstange", "Brustgestütztes Rudern": "Maschine / Kurzhanteln",
+  "Kabelrudern": "Kabelzug", "Reverse Flys": "Kurzhanteln", "Rückenstrecker": "Hyperextension-Bank",
+  "Schulterdrücken": "Kurzhanteln", "Seitheben": "Kurzhanteln",
+  "Langhantelcurls": "Langhantel", "Schrägbank-Kurzhantelcurls": "Kurzhanteln + Schrägbank", "Hammercurls": "Kurzhanteln",
+  "Trizepsdrücken am Kabel": "Kabelzug", "Overhead-Trizepsstrecken": "Kurzhantel", "Enges Bankdrücken": "Langhantel + Bank",
+  "Kniebeugen": "Langhantel + Rack", "Beinpresse": "Maschine", "Rumänisches Kreuzheben": "Langhantel",
+  "Beinbeuger": "Maschine", "Beinstrecker": "Maschine", "Wadenheben": "Kurzhanteln / Maschine",
+  "Hip Thrust": "Langhantel + Bank", "Abduktorenmaschine": "Maschine",
+  "Cable Crunches": "Kabelzug", "Hanging Knee Raises": "Klimmzugstange", "Plank": "ohne Gerät",
+};
+// Übungen mit gleichem Bewegungsmuster zuerst
+const ALTERNATIVES = {
+  "Bankdrücken Langhantel": ["Brustpresse", "Schrägbankdrücken Kurzhanteln", "Liegestütze", "Cable Flys"],
+  "Schrägbankdrücken Kurzhanteln": ["Bankdrücken Langhantel", "Brustpresse", "Liegestütze", "Cable Flys"],
+  "Brustpresse": ["Bankdrücken Langhantel", "Schrägbankdrücken Kurzhanteln", "Liegestütze", "Cable Flys"],
+  "Cable Flys": ["Brustpresse", "Schrägbankdrücken Kurzhanteln", "Liegestütze"],
+  "Liegestütze": ["Brustpresse", "Bankdrücken Langhantel", "Schrägbankdrücken Kurzhanteln"],
+  "Latzug zur Brust": ["Klimmzüge", "Kabelrudern", "Brustgestütztes Rudern"],
+  "Klimmzüge": ["Latzug zur Brust", "Kabelrudern", "Brustgestütztes Rudern"],
+  "Brustgestütztes Rudern": ["Kabelrudern", "Latzug zur Brust", "Reverse Flys"],
+  "Kabelrudern": ["Brustgestütztes Rudern", "Latzug zur Brust", "Klimmzüge"],
+  "Reverse Flys": ["Brustgestütztes Rudern", "Kabelrudern", "Seitheben"],
+  "Rückenstrecker": ["Rumänisches Kreuzheben", "Hip Thrust"],
+  "Schulterdrücken": ["Seitheben", "Brustpresse", "Reverse Flys"],
+  "Seitheben": ["Schulterdrücken", "Reverse Flys"],
+  "Langhantelcurls": ["Hammercurls", "Schrägbank-Kurzhantelcurls"],
+  "Schrägbank-Kurzhantelcurls": ["Langhantelcurls", "Hammercurls"],
+  "Hammercurls": ["Langhantelcurls", "Schrägbank-Kurzhantelcurls"],
+  "Trizepsdrücken am Kabel": ["Overhead-Trizepsstrecken", "Enges Bankdrücken", "Liegestütze"],
+  "Overhead-Trizepsstrecken": ["Trizepsdrücken am Kabel", "Enges Bankdrücken"],
+  "Enges Bankdrücken": ["Trizepsdrücken am Kabel", "Overhead-Trizepsstrecken", "Liegestütze"],
+  "Kniebeugen": ["Beinpresse", "Beinstrecker", "Hip Thrust"],
+  "Beinpresse": ["Kniebeugen", "Beinstrecker", "Hip Thrust"],
+  "Rumänisches Kreuzheben": ["Beinbeuger", "Hip Thrust", "Rückenstrecker"],
+  "Beinbeuger": ["Rumänisches Kreuzheben", "Hip Thrust"],
+  "Beinstrecker": ["Beinpresse", "Kniebeugen"],
+  "Wadenheben": ["Beinpresse"],
+  "Hip Thrust": ["Rumänisches Kreuzheben", "Kniebeugen", "Abduktorenmaschine"],
+  "Abduktorenmaschine": ["Hip Thrust", "Kniebeugen"],
+  "Cable Crunches": ["Hanging Knee Raises", "Plank"],
+  "Hanging Knee Raises": ["Cable Crunches", "Plank"],
+  "Plank": ["Cable Crunches", "Hanging Knee Raises"],
+};

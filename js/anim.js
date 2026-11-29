@@ -21,8 +21,8 @@ const PAD = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2
 
 const BENCH_PRESS = {
   eb: 1, kb: -1, hold: "plate", eq: BENCH(62, 166, 151),
-  A: { hip: [150, 144], t: 180, w: [104, 131], a: [194, 183] },
-  B: { hip: [150, 144], t: 180, w: [101, 95], a: [194, 183] },
+  A: { hip: [150, 144], t: 180, w: [113, 131], a: [194, 183] },
+  B: { hip: [150, 144], t: 180, w: [104, 95], a: [194, 183] },
 };
 const CURL = {
   eb: 1, kb: -1,
@@ -33,7 +33,7 @@ const CURL = {
 const ANIMS = {
   "Bankdrücken Langhantel": BENCH_PRESS,
   "Enges Bankdrücken": Object.assign({}, BENCH_PRESS, {
-    A: Object.assign({}, BENCH_PRESS.A, { w: [108, 131] }), B: Object.assign({}, BENCH_PRESS.B, { w: [104, 95] }) }),
+    A: Object.assign({}, BENCH_PRESS.A, { w: [116, 131] }), B: Object.assign({}, BENCH_PRESS.B, { w: [106, 95] }) }),
   "Schrägbankdrücken Kurzhanteln": {
     eb: 1, kb: -1, hold: "db", eq: PAD(160, 152, 100, 112) + SEAT(140, 154, 40),
     A: { hip: [150, 148], t: 215, w: [116, 110], a: [196, 183] },
@@ -66,9 +66,9 @@ const ANIMS = {
     B: { hip: [121, 88], t: -88, w: [128, 16], a: [100, 152] },
   },
   "Brustgestütztes Rudern": {
-    eb: 1, kb: -1, hold: "db", eq: PAD(122, 152, 164, 108) + SEAT(84, 150, 40),
-    A: { hip: [104, 146], t: -45, w: [143, 162], a: [120, 183] },
-    B: { hip: [104, 146], t: -45, w: [120, 132], a: [120, 183] },
+    eb: 1, kb: -1, hold: "handle", eq: SEAT(78, 154, 44) + PAD(132, 146, 152, 112) + '<line x1="152" y1="112" x2="170" y2="187" class="eq-line" stroke-width="4"/>',
+    A: { hip: [100, 150], t: -58, w: [166, 146], a: [146, 183] },
+    B: { hip: [100, 150], t: -58, w: [124, 126], a: [146, 183] },
   },
   "Kabelrudern": {
     eb: 1, kb: -1, hold: "handle", cable: [236, 128],
@@ -115,9 +115,9 @@ const ANIMS = {
     B: { hip: [120, 105], t: -90, w: [123, 6], a: [121, 183] },
   },
   "Kniebeugen": {
-    eb: 1, kb: -1, hold: "plate",
-    A: { hip: [120, 105], t: -88, wr: [-9, -13], a: [121, 183] },
-    B: { hip: [98, 150], t: -52, wr: [-9, -13], a: [121, 183] },
+    eb: 1, kb: -1, hold: "plateS", headFront: true, ecc: true,
+    A: { hip: [120, 105], t: -88, wr: [2, -9], a: [121, 183] },
+    B: { hip: [98, 150], t: -52, wr: [2, -9], a: [121, 183] },
   },
   "Beinpresse": {
     eb: 1, kb: -1, hold: "none", foot: "plate", eq: PAD(100, 158, 40, 124) + '<rect x="70" y="160" width="40" height="7" rx="3" class="eq"/>',
@@ -125,9 +125,9 @@ const ANIMS = {
     B: { hip: [96, 152], t: 210, wr: [-42, 8], a: [156, 96] },
   },
   "Rumänisches Kreuzheben": {
-    eb: 1, kb: -1, hold: "plate",
+    eb: 1, kb: -1, hold: "plate", ecc: true,
     A: { hip: [120, 105], t: -90, w: [124, 106], a: [122, 183] },
-    B: { hip: [108, 106], t: -18, w: [158, 152], a: [122, 183] },
+    B: { hip: [92, 112], t: -30, w: [129, 137], a: [122, 183] },
   },
   "Beinbeuger": {
     eb: 1, kb: 1, foot: "pad", fd: 90, eq: BENCH(48, 196, 148),
@@ -146,7 +146,7 @@ const ANIMS = {
   },
   "Hip Thrust": {
     eb: 1, kb: -1, hold: "plate", eq: BENCH(14, 72, 136),
-    A: { hip: [96, 166], t: -137, w: [98, 156], a: [152, 183] },
+    A: { hip: [96, 166], t: 223, w: [98, 156], a: [152, 183] },
     B: { hip: [108, 128], t: 182, w: [110, 118], a: [152, 183] },
   },
   "Abduktorenmaschine": {
@@ -165,7 +165,7 @@ const ANIMS = {
     B: { hip: [124, 116], t: -86, w: [125, 16], a: [158, 120] },
   },
   "Plank": {
-    eb: 1, kb: -1, fd: 20,
+    eb: 1, kb: -1, fd: 20, hold: "none", isometric: true,
     A: { hip: [116, 164], t: -14, w: [192, 183], a: [40, 182] },
     B: { hip: [116, 160], t: -12, w: [192, 183], a: [40, 182] },
   },
@@ -224,8 +224,13 @@ function ik(s, e, a, b, sign) {
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const lerpP = (p, q, k) => [lerp(p[0], q[0], k), lerp(p[1], q[1], k)];
+function lerpAngle(a, b, k) {
+  let d = ((b - a) % 360 + 540) % 360 - 180;
+  return a + d * k;
+}
+function poseAt(def, k) { return lerpPose(def.A, def.B, k); }
 function lerpPose(A, B, k) {
-  const o = { hip: lerpP(A.hip, B.hip, k), t: lerp(A.t || -90, B.t || -90, k), a: lerpP(A.a, B.a, k),
+  const o = { hip: lerpP(A.hip, B.hip, k), t: lerpAngle(A.t === undefined ? -90 : A.t, B.t === undefined ? -90 : B.t, k), a: lerpP(A.a, B.a, k),
               fd: lerp(A.fd || 0, B.fd || 0, k) };
   if (A.w) o.w = lerpP(A.w, B.w, k); else o.wr = lerpP(A.wr, B.wr, k);
   return o;
@@ -234,6 +239,7 @@ function lerpPose(A, B, k) {
 function holdSvg(type, p) {
   const [x, y] = p;
   if (type === "plate") return `<circle cx="${x}" cy="${y}" r="15" class="eq-plate"/><circle cx="${x}" cy="${y}" r="3.5" class="eq-hub"/>`;
+  if (type === "plateS") return `<circle cx="${x}" cy="${y}" r="12" class="eq-plate"/><circle cx="${x}" cy="${y}" r="3" class="eq-hub"/>`;
   if (type === "db") return `<circle cx="${x}" cy="${y}" r="8" class="eq-plate"/><circle cx="${x}" cy="${y}" r="2.5" class="eq-hub"/>`;
   if (type === "handle") return `<rect x="${x - 5}" y="${y - 3}" width="10" height="6" rx="2" class="eq-plate"/>`;
   if (type === "bar") return `<line x1="${x - 20}" y1="${y}" x2="${x + 20}" y2="${y}" class="eq-line" stroke-width="5" stroke-linecap="round"/>`;
@@ -353,6 +359,7 @@ function figureSvg(def, P, M) {
     front += `<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" class="eq-line" stroke-width="6" stroke-linecap="round"/>`;
   }
   front += holdSvg(def.hold, wr);
+  if (def.headFront) front += `<circle cx="${head[0]}" cy="${head[1]}" r="${SEG.head}" class="fig-head"/>`;
   return back + body + front;
 }
 
@@ -363,7 +370,10 @@ function animSvg(name) {
   return `<svg viewBox="0 0 240 200" class="anim-svg" role="img" aria-label="Animation: ${esc(name)}">
     <rect width="240" height="200" fill="url(#animBg)"/>
     ${def.noFloor ? "" : `<ellipse cx="120" cy="${FLOOR + 2}" rx="70" ry="5" class="floor-shadow"/>`}
-    ${floor}<g class="anim-eq">${def.eq || ""}</g><g data-fig>${figureSvg(def, lerpPose(def.A, def.B, 0), musclesOf(name))}</g></svg>`;
+    ${floor}<g class="anim-eq">${def.eq || ""}</g>
+    <g class="ghost">${def.isometric ? "" : figureSvg(def, poseAt(def, 1), null)}</g>
+    <g data-fig>${figureSvg(def, poseAt(def, 0), musclesOf(name))}</g>
+    <g class="phase-tag"><rect x="6" y="6" rx="9" width="118" height="20" class="pt-bg"/><text x="14" y="20" data-phase>${def.isometric ? "Position halten · ruhig atmen" : ""}</text></g></svg>`;
 }
 
 function musclesOf(name) {
@@ -372,31 +382,43 @@ function musclesOf(name) {
 }
 
 // ---------------- Abspielen ----------------
-const CYCLE = [1300, 450, 1300, 550]; // hin, halten, zurück, halten
+// Tempo wie im echten Training: Kraftphase zügig (~1 s), Rückweg kontrolliert (~2 s)
+const CONC = 1000, ECC = 1900, HOLD_TOP = 450, HOLD_BOTTOM = 500;
 const running = new Map();
 const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function phase(ms) {
-  const total = CYCLE.reduce((a, b) => a + b, 0);
+/** Liefert {k, label}: k = 0..1 zwischen Pose A und B */
+function phase(ms, def) {
+  if (def.isometric) return { k: (Math.sin(ms / 900) + 1) / 2, label: "Position halten · ruhig atmen" };
+  // ecc = Bewegung A→B ist die Absenkphase (z. B. Kniebeuge runter)
+  const first = def.ecc ? ECC : CONC, second = def.ecc ? CONC : ECC;
+  const total = first + HOLD_TOP + second + HOLD_BOTTOM;
   let t = ms % total;
-  if (t < CYCLE[0]) return ease(t / CYCLE[0]);
-  t -= CYCLE[0]; if (t < CYCLE[1]) return 1;
-  t -= CYCLE[1]; if (t < CYCLE[2]) return 1 - ease(t / CYCLE[2]);
-  return 0;
+  const up = "Kraftphase · ausatmen", down = "Langsam zurück · einatmen";
+  if (t < first) return { k: ease(t / first), label: def.ecc ? down : up };
+  t -= first; if (t < HOLD_TOP) return { k: 1, label: def.ecc ? "Kurz halten" : "Kurz halten · anspannen" };
+  t -= HOLD_TOP; if (t < second) return { k: 1 - ease(t / second), label: def.ecc ? up : down };
+  return { k: 0, label: "Bereit" };
 }
 
 function startAnim(el) {
   const name = el.dataset.anim, def = ANIMS[name];
   if (!def || running.has(el)) return;
-  const g = el.querySelector("[data-fig]");
+  const g = el.querySelector("[data-fig]"), tag = el.querySelector("[data-phase]"), bg = el.querySelector(".pt-bg");
   const M = musclesOf(name);
-  const t0 = performance.now();
+  let last = performance.now(), clock = 0, lastLabel = "";
   const step = now => {
     if (!el.isConnected) { running.delete(el); return; }
-    let k = phase(now - t0);
+    const dt = now - last; last = now;
+    if (!el.classList.contains("paused")) clock += dt * (el.classList.contains("slow") ? 0.4 : 1);
+    let { k, label } = phase(clock, def);
     if (reduceMotion()) k = k > 0.5 ? 1 : 0;
-    g.innerHTML = figureSvg(def, lerpPose(def.A, def.B, k), M);
+    g.innerHTML = figureSvg(def, poseAt(def, k), M);
+    if (label !== lastLabel && tag) {
+      tag.textContent = label; lastLabel = label;
+      try { bg.setAttribute("width", Math.ceil(tag.getComputedTextLength()) + 16); } catch (e) { /* egal */ }
+    }
     running.set(el, requestAnimationFrame(step));
   };
   running.set(el, requestAnimationFrame(step));
@@ -421,7 +443,10 @@ function howtoHtml(name, primary, secondary, opts = {}) {
   const tips = TIPS[name];
   const yt = "https://www.youtube.com/results?search_query=" + encodeURIComponent(name + " richtige Ausführung");
   return `<div class="howto">
-    ${ANIMS[name] ? `<div class="anim" data-anim="${esc(name)}">${animSvg(name)}</div>`
+    ${ANIMS[name] ? `<div class="anim" data-anim="${esc(name)}">${animSvg(name)}
+        <div class="anim-ctl"><button type="button" class="chip" data-act="anim-pause">⏸ Pause</button>
+        <button type="button" class="chip" data-act="anim-slow">🐢 Zeitlupe</button>
+        <span class="small">Blass = Endposition</span></div></div>`
       : `<div class="alert info" style="margin:0 0 10px">Für diese Übung gibt es noch keine Animation – schau dir das Video an.</div>`}
     ${opts.noAtlas ? "" : `<div class="legend"><span><i style="background:#d92727"></i>Hauptmuskel</span><span><i style="background:#f39a9a"></i>Unterstützend</span></div>
     <div class="atlas atlas-sm"><figure><figcaption>Vorne</figcaption>${bodySvg(FRONT, primary, secondary)}</figure>

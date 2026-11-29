@@ -240,6 +240,28 @@ function pagePlan() {
 // ======================================================================
 // Training tracken (+ Pausen-Timer)
 // ======================================================================
+/** Übungen der aktuellen Einheit – mit getauschten Übungen */
+function sessionExercises(w) {
+  const sw = ui.trackSwaps || {};
+  return w.exercises.map((e, idx) => sw[idx] ? Object.assign({}, e, sw[idx], { orig: e.name, swapped: true }) : e);
+}
+function alternativesFor(e, w) {
+  const { lib, mmap } = loadLibrary();
+  const cur = e.name, origName = e.orig || e.name;
+  const prim = (mmap[origName] || [[e.muscle]])[0];
+  const used = new Set(sessionExercises(w).map(x => x.name));
+  const names = [];
+  const add = n => { if (n && n !== cur && !names.includes(n) && !used.has(n)) names.push(n); };
+  (ALTERNATIVES[origName] || []).forEach(add);
+  if (e.orig) add(e.orig);
+  prim.forEach(g => (lib[g] || []).forEach(x => add(x[0])));
+  (lib[e.muscle] || []).forEach(x => add(x[0]));
+  return names.slice(0, 7).map(n => {
+    const le = Object.values(lib).flat().find(x => x[0] === n) || [n, 3, "8–12", ""];
+    const m = (mmap[n] || [[e.muscle]])[0][0] || e.muscle;
+    return { name: n, muscle: m, reps: le[2], equip: EQUIP[n] || (le[3] === "Eigene Übung" ? "eigene Übung" : ""), back: n === e.orig };
+  });
+}
 function pageTrack() {
   const workouts = getWorkouts();
   if (!workouts.length) return `<div class="empty"><div class="big">🏋️</div>Erstelle zuerst ein Workout im Wochenplan.
@@ -251,6 +273,7 @@ function pageTrack() {
   }
   const w = workouts.find(x => x.id === ui.trackId);
   const d = draft && draft.workoutId === w.id ? draft : null;
+  if (ui.trackSwapsFor !== w.id) { ui.trackSwaps = (d && d.swaps) || {}; ui.trackSwapsFor = w.id; }
   const rest = DB.meta.rest_seconds || 90;
 
   let h = `<label class="field"><span>Workout auswählen</span><select data-change="track-workout">${workouts.map(x =>
@@ -262,11 +285,21 @@ function pageTrack() {
     <p class="small" style="margin-top:-4px">Grau = Vorschlag (letztes Mal bzw. Steigerung). Tippe <b>✓</b>, wenn der Satz geschafft ist – das übernimmt die Werte und startet die Pause.</p>
     <form data-form="track-save" id="trackForm">
     <label class="field"><span>Trainingsdatum</span><input type="date" name="date" value="${esc(d ? d.date : todayISO())}" max="2100-12-31"></label>`;
-  if (!ui.howtoOpen) ui.howtoOpen = new Set(w.exercises.length ? [w.exercises[0].name] : []);
-  w.exercises.forEach((e, idx) => {
+  const exs = sessionExercises(w);
+  if (!ui.howtoOpen) ui.howtoOpen = new Set(exs.length ? [exs[0].name] : []);
+  exs.forEach((e, idx) => {
     const [prim, sec] = MUSCLE_MAP[e.name] || [[e.muscle].filter(m => GROUPS.includes(m)), []];
     const prog = progression(e.name, e.reps, parseInt(e.sets, 10) || 1);
-    h += `<div class="card ex-card"><b>${esc(e.name)}</b> <span class="small">· Ziel ${e.sets} × ${esc(e.reps)}</span>
+    h += `<div class="card ex-card"><div class="ex-head"><div><b>${esc(e.name)}</b> <span class="small">· Ziel ${e.sets} × ${esc(e.reps)}</span>
+        ${EQUIP[e.name] ? `<div class="small">🏷️ ${esc(EQUIP[e.name])}</div>` : ""}</div>
+        <button type="button" class="btn sm swap-btn${ui.swapOpen === idx ? " on" : ""}" data-act="swap-open" data-idx="${idx}" aria-label="Übung tauschen">⇄ Tauschen</button></div>
+      ${e.swapped ? `<div class="swap-note">Heute statt <b>${esc(e.orig)}</b> ·
+        <button type="button" class="linkbtn" data-act="swap-undo" data-idx="${idx}">↩ zurück</button> ·
+        <button type="button" class="linkbtn" data-act="swap-keep" data-idx="${idx}">📌 dauerhaft im Plan</button></div>` : ""}
+      ${ui.swapOpen === idx ? `<div class="swap-list"><div class="small" style="font-weight:700;margin-bottom:4px">Gerät besetzt oder nicht da? Wähle eine Alternative:</div>
+        ${alternativesFor(e, w).map(a => `<button type="button" class="swap-item" data-act="swap-to" data-idx="${idx}" data-name="${esc(a.name)}" data-muscle="${esc(a.muscle)}" data-reps="${esc(a.reps)}">
+          <span><b>${esc(a.name)}</b>${a.back ? " <span class=\"badge\">ORIGINAL</span>" : ""}<span class="small">${esc(a.muscle)}${a.equip ? " · " + esc(a.equip) : ""} · ${esc(a.reps)} Wdh.</span></span><span class="swap-go">⇄</span></button>`).join("") || '<p class="small">Keine passende Alternative in der Bibliothek.</p>'}
+      </div>` : ""}
       ${prog.last ? `<div class="small last-line">Letztes Mal (${fmtDate(prog.lastDate)}): ${esc(prog.last)}</div>` : ""}
       ${prog.tip ? `<div class="prog-tip">💡 ${esc(prog.tip)}</div>` : ""}
       <details class="fold howto-fold" data-howto="${esc(e.name)}"${ui.howtoOpen.has(e.name) ? " open" : ""}>
@@ -330,7 +363,7 @@ function readTrackForm(form) {
   const w = DB.workouts.find(x => x.id === ui.trackId);
   const fd = new FormData(form);
   const values = {}, entries = [];
-  w.exercises.forEach((e, idx) => {
+  sessionExercises(w).forEach((e, idx) => {
     for (let sn = 1; sn <= (parseInt(e.sets, 10) || 1); sn++) {
       const key = `${idx}_${sn}`;
       const wIn = form.elements["w_" + key], rIn = form.elements["r_" + key];
@@ -348,7 +381,7 @@ function readTrackForm(form) {
 function saveTrackDraft() {
   const form = $("#trackForm"); if (!form) return;
   const r = readTrackForm(form);
-  saveDraft({ workoutId: r.w.id, date: r.date, notes: r.notes, values: r.values, saved_at: Date.now() });
+  saveDraft({ workoutId: r.w.id, date: r.date, notes: r.notes, values: r.values, swaps: ui.trackSwaps || {}, saved_at: Date.now() });
 }
 
 function bindTrack() {
@@ -1171,6 +1204,37 @@ const ACTIONS = {
   "rest-preset": el => { DB.meta.rest_seconds = Number(el.dataset.s); saveData();
     document.querySelectorAll('[data-act="rest-preset"]').forEach(b => b.classList.toggle("on", b === el)); },
   "rest-start": () => restStart(DB.meta.rest_seconds || 90),
+  "swap-open": el => { const i = Number(el.dataset.idx); saveTrackDraft(); ui.swapOpen = ui.swapOpen === i ? null : i; render(); },
+  "swap-to": el => {
+    const i = Number(el.dataset.idx), w = DB.workouts.find(x => x.id === ui.trackId); if (!w) return;
+    saveTrackDraft();
+    const orig = w.exercises[i];
+    ui.trackSwaps = Object.assign({}, ui.trackSwaps || {});
+    if (el.dataset.name === orig.name) delete ui.trackSwaps[i];
+    else ui.trackSwaps[i] = { name: el.dataset.name, muscle: el.dataset.muscle, reps: el.dataset.reps };
+    const dr = loadDraft() || { workoutId: w.id, date: todayISO(), notes: "", values: {} };
+    dr.workoutId = w.id; dr.swaps = ui.trackSwaps;
+    for (const k of Object.keys(dr.values || {})) if (k.startsWith(i + "_")) delete dr.values[k];
+    saveDraft(dr);
+    ui.swapOpen = null; ui.howtoOpen = ui.howtoOpen || new Set(); ui.howtoOpen.add(el.dataset.name);
+    toast(`Getauscht: ${el.dataset.name}`); render();
+  },
+  "swap-undo": el => {
+    const i = Number(el.dataset.idx), w = DB.workouts.find(x => x.id === ui.trackId); if (!w) return;
+    saveTrackDraft();
+    ui.trackSwaps = Object.assign({}, ui.trackSwaps || {}); delete ui.trackSwaps[i];
+    const dr = loadDraft(); if (dr) { dr.swaps = ui.trackSwaps; for (const k of Object.keys(dr.values || {})) if (k.startsWith(i + "_")) delete dr.values[k]; saveDraft(dr); }
+    render();
+  },
+  "swap-keep": el => {
+    const i = Number(el.dataset.idx), w = DB.workouts.find(x => x.id === ui.trackId), sw = (ui.trackSwaps || {})[i]; if (!w || !sw) return;
+    if (!confirm(`„${w.exercises[i].name}“ im Wochenplan (${w.day}) dauerhaft durch „${sw.name}“ ersetzen?`)) return;
+    saveTrackDraft();
+    Object.assign(w.exercises[i], { name: sw.name, muscle: sw.muscle, reps: sw.reps });
+    ui.trackSwaps = Object.assign({}, ui.trackSwaps); delete ui.trackSwaps[i];
+    const dr = loadDraft(); if (dr) { dr.swaps = ui.trackSwaps; saveDraft(dr); }
+    saveData(); toast("Im Wochenplan gespeichert."); render();
+  },
   step: el => {
     const row = el.closest("[data-key]"), key = row.dataset.key;
     const inp = row.querySelector(`[name="${el.dataset.f}_${key}"]`);
@@ -1200,9 +1264,11 @@ const ACTIONS = {
   "rest-plus": () => { rest.end = Math.max(rest.end, Date.now()) + 15000; clearInterval(rest.timer); $("#restTimer").classList.remove("done"); rest.timer = setInterval(restTick, 250); restTick(); },
   "rest-minus": () => { rest.end -= 15000; restTick(); },
   "rest-stop": () => { clearInterval(rest.timer); rest.end = 0; $("#restTimer").hidden = true; },
-  "discard-draft": () => { if (confirm("Eingaben verwerfen und mit den Werten vom letzten Mal neu starten?")) { clearDraft(); render(); } },
+  "discard-draft": () => { if (confirm("Eingaben verwerfen und mit den Werten vom letzten Mal neu starten?")) { clearDraft(); ui.trackSwaps = {}; ui.trackSwapsFor = null; render(); } },
   "ai-setup": () => { ui.aiSetupOpen = true; render(); setTimeout(() => { const d = $("#aiSettings"); if (d) d.scrollIntoView({ behavior: "smooth" }); }, 30); },
   "share-app": () => shareApp(),
+  "anim-pause": el => { const a = el.closest(".anim"); const on = a.classList.toggle("paused"); el.textContent = on ? "▶ Weiter" : "⏸ Pause"; },
+  "anim-slow": el => { const a = el.closest(".anim"); const on = a.classList.toggle("slow"); el.classList.toggle("on", on); },
   "coach-quick": el => runCoach(COACH_QUICK[Number(el.dataset.i)][1]),
   "coach-clear": () => { if (confirm("Coach-Verlauf löschen?")) { coachSave([]); render(); } },
   water: el => {
@@ -1347,7 +1413,7 @@ const FORMS = {
     const before = bestByExercise();
     DB.logs.push({ id: newId(), workout_day: `${r.w.day} · ${workoutLabel(r.w)}`, performed_on: r.date, notes: r.notes,
                    sets: done.map(x => Object.assign({ id: newId() }, x)) });
-    if (saveData()) clearDraft();
+    if (saveData()) { clearDraft(); ui.trackSwaps = {}; ui.trackSwapsFor = null; ui.swapOpen = null; }
     const vol = done.reduce((n, x) => n + x.weight * x.reps, 0);
     toast(`Training gespeichert: ${done.length} Sätze · ${fmtNum(vol)} kg Volumen. Stark! 💪`);
     ACTIONS["rest-stop"]();
@@ -1480,7 +1546,7 @@ const CHANGES = {
       el.value = String(ui.trackId); return;
     }
     if (draft && draft.workoutId !== Number(el.value)) clearDraft();
-    ui.trackId = Number(el.value); ui.howtoOpen = null; render();
+    ui.trackId = Number(el.value); ui.howtoOpen = null; ui.trackSwapsFor = null; ui.swapOpen = null; render();
   },
   "progress-ex": el => { ui.progress.exercise = el.value; render(); },
   "progress-log": el => { ui.progress.logId = Number(el.value); render(); },
