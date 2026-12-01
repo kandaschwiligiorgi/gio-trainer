@@ -7,10 +7,18 @@ const AI_MODELS = [
   ["claude-sonnet-5-5", "Genauer (Claude Sonnet)"],
 ];
 
+// Adresse von Giorgis KI-Server (Cloudflare Worker) – wird nach der Einrichtung eingetragen
+const GIO_AI_SERVER = "";
+
 function aiSettings() {
-  try { return Object.assign({ key: "", model: AI_MODELS[0][0] }, JSON.parse(storageGet(AI_KEY) || "{}")); }
-  catch (e) { return { key: "", model: AI_MODELS[0][0] }; }
+  const def = { key: "", model: AI_MODELS[0][0], code: "", server: "" };
+  let s;
+  try { s = Object.assign(def, JSON.parse(storageGet(AI_KEY) || "{}")); } catch (e) { s = def; }
+  s.serverUrl = (s.server || GIO_AI_SERVER || "").replace(/\/+$/, "");
+  return s;
 }
+/** KI nutzbar: eigener Schlüssel ODER Freundes-Code + Server */
+function aiReady() { const s = aiSettings(); return !!(s.key || (s.code && s.serverUrl)); }
 function aiSave(s) { storageSet(AI_KEY, JSON.stringify(s)); }
 function aiMaskedKey(k) { return k ? `${k.slice(0, 7)}…${k.slice(-4)}` : ""; }
 
@@ -45,34 +53,37 @@ Alle Zahlen sind Schätzwerte für die gesamte sichtbare Portion (Gramm bzw. kca
 /** Allgemeiner Aufruf der Claude-API direkt vom Gerät */
 async function callClaude(system, content, maxTokens = 800, history) {
   const s = aiSettings();
-  if (!s.key) throw new Error("Bitte zuerst deinen API-Schlüssel eintragen (Mehr → Ernährungstagebuch → KI-Foto-Erkennung).");
+  const viaServer = !s.key && s.code && s.serverUrl;
+  if (!s.key && !viaServer) throw new Error("KI ist noch nicht eingerichtet: Trag deinen Freundes-Code ein (Mehr → Ernährungstagebuch → KI-Einstellungen).");
+  const payload = JSON.stringify({ model: s.model, max_tokens: maxTokens, system,
+    messages: (history || []).concat([{ role: "user", content }]) });
   let res;
   try {
-    res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": s.key,
-        "anthropic-version": "2023-06-01",
-        "anthropic-dangerous-direct-browser-access": "true",
-      },
-      body: JSON.stringify({ model: s.model, max_tokens: maxTokens, system,
-        messages: (history || []).concat([{ role: "user", content }]) }),
-    });
+    res = viaServer
+      ? await fetch(s.serverUrl + "/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-gio-code": s.code }, body: payload })
+      : await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-api-key": s.key, "anthropic-version": "2023-06-01",
+                     "anthropic-dangerous-direct-browser-access": "true" },
+          body: payload,
+        });
   } catch (e) {
-    throw new Error("Keine Verbindung zum KI-Dienst. Bist du online?");
+    throw new Error(viaServer ? "Keine Verbindung zum GIO-KI-Server. Bist du online?" : "Keine Verbindung zum KI-Dienst. Bist du online?");
   }
   let body = null;
   try { body = await res.json(); } catch (e) { /* leer */ }
+  const msg = (body && body.error && body.error.message) || "";
   if (!res.ok) {
-    const msg = (body && body.error && body.error.message) || "";
-    if (res.status === 401) throw new Error("API-Schlüssel ungültig. Bitte prüfen.");
+    if (body && body.error && body.error.type === "gio_server") throw new Error(msg);
+    if (res.status === 401) throw new Error(viaServer ? "Freundes-Code ungültig." : "API-Schlüssel ungültig. Bitte prüfen.");
     if (res.status === 429) throw new Error("Zu viele Anfragen – bitte kurz warten.");
-    if (/credit|balance/i.test(msg)) throw new Error("Kein Guthaben mehr im Anthropic-Konto. Bitte aufladen.");
+    if (/credit|balance/i.test(msg)) throw new Error(viaServer ? "Das KI-Guthaben ist gerade aufgebraucht. Sag Giorgi Bescheid." : "Kein Guthaben mehr im Anthropic-Konto. Bitte aufladen.");
     if (res.status === 404 || /model/i.test(msg)) throw new Error("Das gewählte KI-Modell ist nicht verfügbar. Wähle in den KI-Einstellungen ein anderes.");
     if (res.status >= 500 || res.status === 529) throw new Error("Der KI-Dienst ist gerade überlastet. Bitte gleich nochmal versuchen.");
     throw new Error(`Fehler vom KI-Dienst (${res.status})${msg ? ": " + msg : ""}`);
   }
+  const rem = res.headers.get("x-gio-remaining");
+  if (viaServer && rem !== null && rem !== "") { const r = parseInt(rem, 10); ui.aiRemaining = r; }
   return ((body && body.content) || []).filter(b => b.type === "text").map(b => b.text).join("");
 }
 

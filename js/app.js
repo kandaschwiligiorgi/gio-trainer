@@ -53,6 +53,7 @@ function render() {
   bindCharts(main);
   if (ui.page === "track") bindTrack();
   syncAnims(main);
+  bindExerciseVideos(main);
 }
 
 // ---------------- Toast ----------------
@@ -123,7 +124,7 @@ function pageDashboard() {
       <b>${streak ? `${streak} ${streak === 1 ? "Woche" : "Wochen"} in Folge` : "Noch keine Serie"}</b>
       <div class="small">${streak ? `Wochenziel (${target}×) geschafft – bleib dran!` : `Schaff ${target} Trainings in einer Woche, um eine Serie zu starten.`}</div></div></div>
     <div class="card"><b>Trainingskalender</b><div style="margin-top:10px">${calendarHtml(12)}</div></div>`;
-  if (aiSettings().key) h += `<div class="card tap" data-act="nav" data-page="coach"><div class="card-head"><b>🤖 KI-Coach</b><span class="small">fragen ›</span></div>
+  if (aiReady()) h += `<div class="card tap" data-act="nav" data-page="coach"><div class="card-head"><b>🤖 KI-Coach</b><span class="small">fragen ›</span></div>
     <div class="small" style="margin-top:4px">Wochenauswertung, nächstes Training, Ernährungstipps – auf Basis deiner Daten.</div></div>`;
   h += `<h2>Deine Woche</h2>`;
   if (workouts.length) {
@@ -584,8 +585,8 @@ function pageFood() {
     <div class="card-head"><b>📷 Foto statt Tippen</b><span class="small">KI erkennt die Nährwerte</span></div>
     <div class="seg" style="margin:10px 0 4px"><button class="${mode === "meal" ? "on" : ""}" data-act="ai-mode" data-m="meal">🍽️ Teller</button>
       <button class="${mode === "label" ? "on" : ""}" data-act="ai-mode" data-m="label">🏷️ Verpackung</button></div>`;
-  if (!aiCfg.key) {
-    h += `<p class="small" style="margin:6px 0 10px">Einmalig einrichten: Trag unten bei „KI-Foto-Erkennung“ deinen API-Schlüssel ein.</p>
+  if (!aiReady()) {
+    h += `<p class="small" style="margin:6px 0 10px">Einmalig einrichten: Trag unten bei „KI-Einstellungen“ deinen Freundes-Code ein.</p>
       <button class="btn block" data-act="ai-setup">Jetzt einrichten</button>`;
   } else if (ai.status === "loading") {
     h += `<div class="ai-row">${ai.thumb ? `<img src="${ai.thumb}" alt="Dein Foto" class="ai-thumb">` : ""}
@@ -656,20 +657,25 @@ function pageFood() {
   const logged = week.filter(w => w.v > 0);
   h += `<h2>Letzte 7 Tage</h2><div class="card">${barsHtml(week, { ref: t ? Math.round(t.kcal) : 0 })}
     <p class="small" style="margin:8px 0 0">${logged.length ? `Ø ${fmtNum(logged.reduce((n, w) => n + w.v, 0) / logged.length)} kcal an ${logged.length} eingetragenen Tagen` : "Noch keine Einträge diese Woche."}${t ? ` · Strich = Ziel ${fmtNum(t.kcal)} kcal` : ""}</p></div>`;
-  h += `<details class="fold card" id="aiSettings"${ui.aiSetupOpen ? " open" : ""}><summary>⚙️ KI-Foto-Erkennung${aiCfg.key ? " · eingerichtet ✓" : ""}</summary>
+  const usingCode = !aiCfg.key && aiCfg.code && aiCfg.serverUrl;
+  h += `<details class="fold card" id="aiSettings"${ui.aiSetupOpen ? " open" : ""}><summary>⚙️ KI-Einstellungen${aiReady() ? " · eingerichtet ✓" : ""}</summary>
     <form data-form="ai-settings" style="margin-top:8px">
-      <p class="small" style="margin-top:0">Die Foto-Erkennung nutzt die Claude-API von Anthropic. Du brauchst einen eigenen API-Schlüssel mit etwas Guthaben – ein Foto kostet nur Bruchteile eines Cents.
-      Der Schlüssel bleibt nur auf diesem Gerät und kommt nicht ins Backup.</p>
-      <ol class="small" style="padding-left:18px">
-        <li>Auf <b>platform.claude.com</b> anmelden und unter Billing Guthaben aufladen.</li>
-        <li>Unter <b>API Keys</b> → „Create Key“ einen Schlüssel erstellen und kopieren.</li>
-        <li>Hier einfügen und speichern.</li></ol>
-      <label class="field"><span>API-Schlüssel${aiCfg.key ? ` (gespeichert: ${esc(aiMaskedKey(aiCfg.key))})` : ""}</span>
-        <input type="password" name="key" placeholder="${aiCfg.key ? "neuen Schlüssel einfügen, um zu ersetzen" : "sk-ant-…"}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <label class="field"><span>KI-Modell</span><select name="model">${AI_MODELS.map(([v, l]) => opt(v, l, v === aiCfg.model)).join("")}</select></label>
+      <h3 style="margin:4px 0 6px">Freundes-Code</h3>
+      <p class="small" style="margin-top:0">Du hast von Giorgi einen Code bekommen? Einfach eintragen – dann funktionieren Foto-Erkennung und KI-Coach ohne eigenes Konto.</p>
+      <label class="field"><span>Freundes-Code${aiCfg.code ? " (gespeichert)" : ""}</span>
+        <input type="text" name="code" value="${esc(aiCfg.code)}" placeholder="z. B. lena-Q9XA" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      ${usingCode && typeof ui.aiRemaining === "number" ? `<p class="small">Heute noch <b>${ui.aiRemaining}</b> KI-Anfragen frei.</p>` : ""}
+      <details class="fold"><summary>Erweitert</summary>
+        <label class="field" style="margin-top:8px"><span>Server-Adresse${GIO_AI_SERVER ? " (Standard: Giorgis Server)" : ""}</span>
+          <input type="text" name="server" value="${esc(aiCfg.server)}" placeholder="${esc(GIO_AI_SERVER || "https://gio-ki.….workers.dev")}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <h3 style="margin:10px 0 6px">Oder: eigener API-Schlüssel</h3>
+        <p class="small" style="margin-top:0">Nur wenn du ein eigenes Konto auf platform.claude.com hast. Ein eigener Schlüssel hat Vorrang vor dem Freundes-Code. Er bleibt nur auf diesem Gerät und kommt nicht ins Backup.</p>
+        <label class="field"><span>API-Schlüssel${aiCfg.key ? ` (gespeichert: ${esc(aiMaskedKey(aiCfg.key))})` : ""}</span>
+          <input type="password" name="key" placeholder="${aiCfg.key ? "neuen Schlüssel einfügen, um zu ersetzen" : "sk-ant-…"}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        ${aiCfg.key ? '<button class="btn danger block" type="button" data-act="ai-remove" style="margin-bottom:10px">Eigenen Schlüssel von diesem Gerät löschen</button>' : ""}
+      </details>
+      <label class="field" style="margin-top:10px"><span>KI-Modell</span><select name="model">${AI_MODELS.map(([v, l]) => opt(v, l, v === aiCfg.model)).join("")}</select></label>
       <button class="btn primary block" type="submit">Speichern</button>
-      ${aiCfg.key ? '<button class="btn danger block" type="button" data-act="ai-remove" style="margin-top:10px">Schlüssel von diesem Gerät löschen</button>' : ""}
-      <p class="small">Teile deinen Schlüssel nicht – über ihn wird dein Guthaben abgerechnet. Freunde können sich einen eigenen anlegen.</p>
     </form></details>`;
   return h;
 }
@@ -716,7 +722,7 @@ function pageCoach() {
   const cfg = aiSettings(), hist = coachHistory();
   let h = `<div class="hero"><div class="kicker">🤖 Dein KI-Coach</div><div class="hero-title" style="font-size:22px">Frag GIO</div>
     <div class="sub">GIO kennt deine Trainings, Rekorde, Ernährung, Schlaf und Schritte und gibt dir persönliche Tipps.</div></div>`;
-  if (!cfg.key) return h + `<div class="alert info">Der Coach nutzt denselben API-Schlüssel wie die Foto-Erkennung. Richte ihn unter <b>Ernährungstagebuch → KI-Foto-Erkennung</b> ein.</div>
+  if (!aiReady()) return h + `<div class="alert info">Der Coach braucht einen Freundes-Code (oder eigenen API-Schlüssel). Richte ihn unter <b>Ernährungstagebuch → KI-Einstellungen</b> ein.</div>
     <button class="btn primary block" data-act="nav" data-page="food">Zur Einrichtung</button>`;
   h += `<div class="chips">${COACH_QUICK.map(([l], i) => `<button class="chip" data-act="coach-quick" data-i="${i}"${ui.coachBusy ? " disabled" : ""}>${l}</button>`).join("")}</div>
     <form data-form="coach" class="coach-ask"><input type="text" name="q" placeholder="Eigene Frage, z. B. Wie schaffe ich 100 kg Bankdrücken?" autocomplete="off"${ui.coachBusy ? " disabled" : ""}>
@@ -1267,8 +1273,10 @@ const ACTIONS = {
   "discard-draft": () => { if (confirm("Eingaben verwerfen und mit den Werten vom letzten Mal neu starten?")) { clearDraft(); ui.trackSwaps = {}; ui.trackSwapsFor = null; render(); } },
   "ai-setup": () => { ui.aiSetupOpen = true; render(); setTimeout(() => { const d = $("#aiSettings"); if (d) d.scrollIntoView({ behavior: "smooth" }); }, 30); },
   "share-app": () => shareApp(),
-  "anim-pause": el => { const a = el.closest(".anim"); const on = a.classList.toggle("paused"); el.textContent = on ? "▶ Weiter" : "⏸ Pause"; },
-  "anim-slow": el => { const a = el.closest(".anim"); const on = a.classList.toggle("slow"); el.classList.toggle("on", on); },
+  "anim-pause": el => { const a = el.closest(".anim"); const on = a.classList.toggle("paused"); el.textContent = on ? "▶ Weiter" : "⏸ Pause";
+    const v = a.querySelector("video"); if (v) { if (on) v.pause(); else v.play().catch(() => {}); } },
+  "anim-slow": el => { const a = el.closest(".anim"); const on = a.classList.toggle("slow"); el.classList.toggle("on", on);
+    const v = a.querySelector("video"); if (v) v.playbackRate = on ? 0.4 : 1; },
   "coach-quick": el => runCoach(COACH_QUICK[Number(el.dataset.i)][1]),
   "coach-clear": () => { if (confirm("Coach-Verlauf löschen?")) { coachSave([]); render(); } },
   water: el => {
@@ -1310,7 +1318,7 @@ const ACTIONS = {
   },
   "ai-remove": () => {
     if (!confirm("API-Schlüssel von diesem Gerät löschen?")) return;
-    aiSave({ key: "", model: aiSettings().model }); toast("Schlüssel gelöscht."); render();
+    const c = aiSettings(); aiSave({ key: "", code: c.code, server: c.server, model: c.model }); toast("Schlüssel gelöscht."); render();
   },
   "food-day": el => { ui.foodDate = shiftDay(ui.foodDate || todayISO(), Number(el.dataset.d)); render(); },
   "food-today": () => { ui.foodDate = todayISO(); render(); },
@@ -1489,10 +1497,11 @@ const FORMS = {
   },
   "ai-settings": f => {
     const fd = new FormData(f), cur = aiSettings();
-    const key = (fd.get("key") || "").trim();
+    const key = (fd.get("key") || "").trim(), code = (fd.get("code") || "").trim(), server = (fd.get("server") || "").trim();
     if (key && !/^sk-ant-/.test(key)) { toast("Das sieht nicht wie ein Anthropic-Schlüssel aus (beginnt mit sk-ant-).", "error"); return; }
-    aiSave({ key: key || cur.key, model: fd.get("model") || cur.model });
-    ui.aiSetupOpen = false; toast(key ? "KI-Foto-Erkennung eingerichtet." : "Gespeichert."); render(); window.scrollTo(0, 0);
+    if (server && !/^https:\/\//.test(server)) { toast("Die Server-Adresse muss mit https:// beginnen.", "error"); return; }
+    aiSave({ key: key || cur.key, code, server, model: fd.get("model") || cur.model });
+    ui.aiSetupOpen = false; toast(aiReady() ? "KI eingerichtet ✓" : "Gespeichert."); render(); window.scrollTo(0, 0);
   },
   food: f => {
     const fd = new FormData(f);

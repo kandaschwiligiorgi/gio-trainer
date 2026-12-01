@@ -385,3 +385,10 @@ code.copy { user-select: all; -webkit-user-select: all; background: var(--bg); b
 .swap-item > span:first-child { display: flex; flex-direction: column; gap: 2px; }
 .swap-item:active { background: var(--green-soft); }
 .swap-go { font-size: 20px; color: var(--green); font-weight: 800; }
+
+/* ---------- Eigene Übungsvideos ---------- */
+.anim { position: relative; }
+.ex-video { display: none; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--anim-bg); }
+.anim.has-video .ex-video { display: block; }
+.anim.has-video .anim-svg { display: none; }
+.anim.has-video .anim-ctl .small { display: none; }

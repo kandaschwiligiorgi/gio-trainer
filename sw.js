@@ -1,5 +1,5 @@
 /* GIO-Trainer Service Worker: macht die App offline nutzbar */
-const CACHE = "gio-trainer-v2.5.1";
+const CACHE = "gio-trainer-v2.7.0";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/data.js", "js/store.js", "js/charts.js", "js/muscles.js", "js/anim.js", "js/foodai.js", "js/health.js", "js/app.js",
@@ -20,6 +20,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.includes("/videos/")) return; // Videos direkt vom Netz (Teil-Anfragen)
   e.respondWith(
     fetch(req, { cache: "no-cache" }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }

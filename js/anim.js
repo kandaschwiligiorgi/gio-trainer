@@ -438,12 +438,30 @@ document.addEventListener("toggle", ev => {
   if (ev.target.tagName === "DETAILS") syncAnims(ev.target);
 }, true);
 
+/** Dateiname für eigene DaVinci-Videos: "Bankdrücken Langhantel" → "bankdruecken-langhantel" */
+function exerciseSlug(name) {
+  return String(name).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+/** Eigenes Video anzeigen, sobald es geladen ist – sonst bleibt die Animation */
+function bindExerciseVideos(root) {
+  (root || document).querySelectorAll("video[data-exvideo]").forEach(v => {
+    if (v.dataset.bound) return;
+    v.dataset.bound = "1";
+    const box = v.closest(".anim");
+    v.addEventListener("loadeddata", () => { box.classList.add("has-video"); v.play().catch(() => {}); });
+    v.addEventListener("error", () => v.remove());
+    const src = v.querySelector("source"); if (src) src.addEventListener("error", () => v.remove());
+    v.load();
+  });
+}
+
 /** Komplette Anleitung: Animation, Muskeln, Tipps, Video-Link */
 function howtoHtml(name, primary, secondary, opts = {}) {
   const tips = TIPS[name];
   const yt = "https://www.youtube.com/results?search_query=" + encodeURIComponent(name + " richtige Ausführung");
   return `<div class="howto">
-    ${ANIMS[name] ? `<div class="anim" data-anim="${esc(name)}">${animSvg(name)}
+    ${ANIMS[name] ? `<div class="anim" data-anim="${esc(name)}"><video data-exvideo muted loop playsinline preload="metadata" class="ex-video"><source src="videos/${exerciseSlug(name)}.mp4" type="video/mp4"></video>${animSvg(name)}
         <div class="anim-ctl"><button type="button" class="chip" data-act="anim-pause">⏸ Pause</button>
         <button type="button" class="chip" data-act="anim-slow">🐢 Zeitlupe</button>
         <span class="small">Blass = Endposition</span></div></div>`
