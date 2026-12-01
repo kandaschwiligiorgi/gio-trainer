@@ -392,3 +392,59 @@ code.copy { user-select: all; -webkit-user-select: all; background: var(--bg); b
 .anim.has-video .ex-video { display: block; }
 .anim.has-video .anim-svg { display: none; }
 .anim.has-video .anim-ctl .small { display: none; }
+
+/* ================= Version 2.8: Schwarzes Design ================= */
+:root, :root[data-theme="dark"], :root:not([data-theme="light"]) {
+  --green: #3fae26; --green-strong: #5cc93f; --green-soft: #10220b; --green-line: #1f3d16; --btn: #2b8f1a;
+  --ink: #f2f5f3; --muted: #9aa49f; --bg: #000000; --card: #111315; --line: #23272b;
+  --field: #181b1e; --field-line: #30363b; --danger: #ff6b6b; --danger-soft: #2c1313;
+  --warn: #f2c46b; --warn-soft: #2b2310; --info-soft: #0f1c29; --info: #9cc8f0;
+  --s1: #3fae26; --s2: #8a8af0; --grid: #22272b;
+  --hero: radial-gradient(120% 140% at 0% 0%, #12290c 0%, #0b0d0f 55%, #000 100%);
+  --shadow: none; color-scheme: dark;
+  --anim-bg: #0c0e10; --anim-bg1: #1c2126; --anim-bg2: #07080a; --fig: #d0d6da; --fig-edge: #5a646b; --fig-far: #3d464c;
+  --eq: #5f6d67; --eq-dark: #aab6b0; --mm-skin1: #d8dde0; --mm-skin2: #8f989e; --mm-base: #3f474c;
+}
+.btn.primary, .chip input:checked + span, button.chip.on, .badge, .set-row2.done .check, .swap-btn.on { background: var(--btn); border-color: var(--btn); }
+.progress > div, .hb-bar { background: var(--green); }
+.hero { border-color: var(--green-line); }
+.tabbar { background: rgba(10, 11, 12, .92); }
+.topbar { background: rgba(0, 0, 0, .85); }
+.tlogo { width: 26px; height: 26px; border-radius: 7px; vertical-align: -7px; margin-right: 8px; }
+.hero-logo { float: right; width: 64px; height: 64px; border-radius: 16px; margin: 0 0 8px 12px; box-shadow: 0 0 0 1px var(--green-line), 0 6px 24px rgba(63,174,38,.25); }
+.rest-timer { background: #151a17; color: var(--ink); border: 1px solid var(--green-line); }
+.rest-timer.done { background: var(--btn); color: #fff; }
+.toast { background: #1c2023; color: var(--ink); border: 1px solid var(--line); }
+.cal.today { outline-color: var(--ink); }
+.celebrate-card { border: 1px solid var(--green-line); }
+
+/* Pausen-Alarm: großes Signal */
+.alarm-flash { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; flex-direction: column;
+  background: radial-gradient(circle at 50% 45%, #3fae26, #0a2806); color: #fff; text-align: center; }
+.alarm-flash > div { animation: flash 0.75s ease-in-out 3; }
+.alarm-flash .af-big { font-size: 44px; font-weight: 900; letter-spacing: -1px; }
+.alarm-flash .af-sub { font-size: 17px; opacity: .9; margin-top: 6px; }
+@keyframes flash { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .alarm-flash { animation: none; } }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.switch { position: relative; width: 52px; height: 32px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--field-line); transition: .2s; cursor: pointer; }
+.switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: .2s; }
+.switch input:checked + span { background: var(--btn); }
+.switch input:checked + span::after { transform: translateX(20px); }
+
+/* Essen: Mengen pro Lebensmittel */
+.fi-row { border-top: 1px solid var(--line); padding: 10px 0; }
+.fi-row:first-child { border-top: 0; }
+.fi-top { display: flex; align-items: center; gap: 8px; }
+.fi-name { flex: 1; min-width: 0; font-weight: 700; }
+.fi-grams { display: flex; align-items: stretch; border: 1px solid var(--field-line); border-radius: 10px; overflow: hidden; background: var(--field); }
+.fi-grams input { width: 64px; border: 0 !important; border-radius: 0; min-height: 38px; padding: 4px; text-align: center; font-weight: 700; background: transparent; }
+.fi-grams .st { width: 30px; border: 0; background: var(--bg); color: var(--ink); font-size: 17px; font-weight: 700; cursor: pointer; }
+.fi-vals { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.fi-edit { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.fi-edit label span { display: block; font-size: 11px; color: var(--muted); }
+.fi-edit input { min-height: 38px; padding: 6px; text-align: center; font-size: 15px; }
+.fi-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; padding-top: 10px; border-top: 2px solid var(--green-line); }
+.fi-total b { font-size: 20px; }

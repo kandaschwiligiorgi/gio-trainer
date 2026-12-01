@@ -44,7 +44,8 @@ function go(page) {
 function render() {
   ({ lib: LIB, mmap: MUSCLE_MAP, customs: CUSTOMS } = loadLibrary());
   const p = PAGES[ui.page];
-  $("#pageTitle").textContent = p.title;
+  if (ui.page === "dashboard") $("#pageTitle").innerHTML = '<img src="icons/icon-192.png" alt="" class="tlogo">GIO-Trainer';
+  else $("#pageTitle").textContent = p.title;
   const back = $("#backBtn");
   back.hidden = !p.back;
   document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.page === p.tab));
@@ -80,7 +81,7 @@ function pageDashboard() {
   const recent = sortedLogsDesc().slice(0, 5);
   const today = todayName();
 
-  let h = `<div class="hero"><div class="kicker">GIO-Trainer · Personal Fitness</div>
+  let h = `<div class="hero"><img src="icons/icon-192.png" alt="GIO-Trainer Logo" class="hero-logo"><div class="kicker">GIO-Trainer · Personal Fitness</div>
     <div class="hero-title">${hello}</div>
     <div class="sub">Plane deine Trainingstage, tracke jeden Satz und behalte deine Entwicklung im Blick.</div></div>`;
 
@@ -394,12 +395,20 @@ function bindTrack() {
 
 // Pausen-Timer
 const rest = { end: 0, timer: null, audio: null };
-function restStart(seconds) {
+function audioInit() {
+  try {
+    // iOS 17+: "transient" = kurzer Signalton, damit Musik nur kurz leiser wird
+    if (navigator.audioSession) navigator.audioSession.type = "transient";
+  } catch (e) { /* egal */ }
   try {
     rest.audio = rest.audio || new (window.AudioContext || window.webkitAudioContext)();
     if (rest.audio.state === "suspended") rest.audio.resume();
   } catch (e) { rest.audio = null; }
+}
+function restStart(seconds) {
+  audioInit();
   rest.end = Date.now() + seconds * 1000;
+  rest.alarmed = false;
   $("#restTimer").hidden = false;
   $("#restTimer").classList.remove("done");
   clearInterval(rest.timer);
@@ -409,28 +418,80 @@ function restStart(seconds) {
 function restTick() {
   const left = Math.max(0, Math.round((rest.end - Date.now()) / 1000));
   $("#restTime").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-  if (left <= 0) {
+  if (left <= 0 && !rest.alarmed) {
+    rest.alarmed = true;
     clearInterval(rest.timer);
     $("#restTimer").classList.add("done");
     $("#restTime").textContent = "Los geht's!";
-    beep();
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-    setTimeout(() => { if (Date.now() >= rest.end) $("#restTimer").hidden = true; }, 4000);
+    alarm();
+    showAlarmFlash();
+    if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 250]);
+    setTimeout(() => { if (Date.now() >= rest.end) $("#restTimer").hidden = true; }, 5000);
   }
 }
-function beep() {
+/** Drei kurze Alarm-Signale (je zwei schnelle, helle Töne) */
+function alarm() {
   const ctx = rest.audio; if (!ctx) return;
   try {
-    [0, 0.25, 0.5].forEach(offset => {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
-      const t0 = ctx.currentTime + offset;
-      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
-      o.start(t0); o.stop(t0 + 0.2);
-    });
+    if (ctx.state === "suspended") ctx.resume();
+    const out = ctx.createDynamicsCompressor(); out.connect(ctx.destination);
+    for (let burst = 0; burst < 3; burst++) {
+      for (let n = 0; n < 2; n++) {
+        const t0 = ctx.currentTime + 0.05 + burst * 0.75 + n * 0.2;
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = "square";
+        o.frequency.setValueAtTime(n ? 1320 : 990, t0);
+        o.connect(g); g.connect(out);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.55, t0 + 0.015);
+        g.gain.setValueAtTime(0.55, t0 + 0.13);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.17);
+        o.start(t0); o.stop(t0 + 0.18);
+      }
+    }
   } catch (e) { /* ohne Ton */ }
 }
+function showAlarmFlash() {
+  const old = document.querySelector(".alarm-flash"); if (old) old.remove();
+  const el = document.createElement("div");
+  el.className = "alarm-flash"; el.setAttribute("role", "alert");
+  el.innerHTML = '<div style="font-size:64px">💪</div><div class="af-big">Pause vorbei!</div><div class="af-sub">Nächster Satz – tippen zum Schließen</div>';
+  el.addEventListener("click", () => el.remove());
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+// Bildschirm anlassen, solange die App offen ist
+const AWAKE_VIDEO = "data:video/mp4;base64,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";
+const awake = { lock: null, video: null };
+const keepAwakeOn = () => DB.meta.keep_awake !== false;
+async function keepAwake() {
+  if (!keepAwakeOn() || document.hidden) return;
+  if ("wakeLock" in navigator) {
+    try {
+      if (!awake.lock) {
+        awake.lock = await navigator.wakeLock.request("screen");
+        awake.lock.addEventListener("release", () => { awake.lock = null; });
+      }
+      return;
+    } catch (e) { /* ältere iOS-Version → Ersatzlösung */ }
+  }
+  try {
+    if (!awake.video) {
+      const v = document.createElement("video");
+      v.setAttribute("playsinline", ""); v.setAttribute("muted", ""); v.muted = true; v.loop = true;
+      v.style.cssText = "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0";
+      v.src = AWAKE_VIDEO; document.body.appendChild(v); awake.video = v;
+    }
+    await awake.video.play();
+  } catch (e) { /* braucht evtl. einen Tipp */ }
+}
+function releaseAwake() {
+  if (awake.lock) { awake.lock.release().catch(() => {}); awake.lock = null; }
+  if (awake.video) awake.video.pause();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) keepAwake(); });
+document.addEventListener("click", () => { keepAwake(); audioInit(); }, { capture: true });
 
 // ======================================================================
 // Fortschritt
@@ -605,17 +666,17 @@ function pageFood() {
       <div class="prog-tip" id="labelCalc">${labelCalcText(L, amt)}</div>
       <div class="btn-row"><button class="btn primary" data-act="label-add">✓ Eintragen</button><button class="btn" data-act="ai-photo">Neues Foto</button></div>`;
   } else if (ai.status === "done" && ai.result) {
-    const r = ai.result, k = ai.factor || 1;
+    const r = ai.result, items = mealItems(), T = mealTotals(items), k = ai.factor || 1;
     h += `<div class="ai-row">${ai.thumb ? `<img src="${ai.thumb}" alt="Dein Foto" class="ai-thumb">` : ""}
-      <div><b>${esc(r.name)}</b><div class="small">${fmtNum(r.kcal * k)} kcal · ${fmtNum(r.protein * k)} g Eiweiß · ${fmtNum(r.carbs * k)} g KH · ${fmtNum(r.fat * k)} g Fett</div>
-      <div class="small">Sicherheit: ${esc(r.confidence || "mittel")}</div></div></div>
-      ${r.items.length ? `<table class="simple" style="margin-top:8px"><thead><tr><th>Erkannt</th><th class="num">g</th><th class="num">kcal</th><th class="num">Eiweiß</th></tr></thead><tbody>
-        ${r.items.map(i => `<tr><td>${esc(i.name)}</td><td class="num">${fmtNum(i.grams * k)}</td><td class="num">${fmtNum(i.kcal * k)}</td><td class="num">${fmtNum(i.protein * k, 1)}</td></tr>`).join("")}</tbody></table>` : ""}
+      <div><b>${esc(r.name)}</b><div class="small">Sicherheit: ${esc(r.confidence || "mittel")} · Mengen unten anpassbar</div></div></div>
       ${r.note ? `<p class="small" style="margin:8px 0 0">ℹ️ ${esc(r.note)}</p>` : ""}
-      <div class="small" style="font-weight:650;margin:10px 0 6px">Portion anpassen</div>
-      <div class="chips">${[0.5, 0.75, 1, 1.25, 1.5, 2].map(f => `<button class="chip${f === k ? " on" : ""}" data-act="ai-factor" data-f="${f}">${fmtNum(f * 100)} %</button>`).join("")}</div>
+      <div class="fi-list" style="margin-top:8px">${items.map((it, i) => fiRowHtml(it, i)).join("")}</div>
+      <button class="btn sm" data-act="fi-new" style="margin-top:6px">＋ Lebensmittel hinzufügen</button>
+      <div class="fi-total"><span class="small">Summe</span><span id="fiTotal">${fiTotalText(T)}</span></div>
+      <div class="small" style="font-weight:650;margin:12px 0 6px">Alles auf einmal anpassen</div>
+      <div class="chips">${[0.5, 0.75, 1, 1.25, 1.5].map(f => `<button class="chip${f === k ? " on" : ""}" data-act="ai-factor" data-f="${f}">${fmtNum(f * 100)} %</button>`).join("")}</div>
       <div class="btn-row"><button class="btn primary" data-act="ai-add">✓ Eintragen</button><button class="btn" data-act="ai-photo">Neues Foto</button></div>
-      <p class="small" style="margin:0">Schätzwerte – passe sie bei Bedarf unten unter „Neue Mahlzeit eintragen“ an.</p>`;
+      <p class="small" style="margin:0">Tipp: Gramm ändern rechnet die Werte automatisch um. Unter „Werte ändern“ kannst du kcal, Eiweiß, KH und Fett auch direkt eintragen.</p>`;
   } else {
     if (ai.status === "error") h += `<div class="alert error" style="margin:8px 0">${esc(ai.error)}</div>`;
     h += mode === "label"
@@ -628,7 +689,7 @@ function pageFood() {
   const quick = recentFoods();
   if (quick.length) h += `<div class="small" style="font-weight:650;margin:4px 0 6px">Schnell eintragen</div>
     <div class="chips">${quick.map(q => `<button class="chip" data-act="food-quick" data-name="${esc(q.name)}">＋ ${esc(q.name)} <span class="small">${fmtNum(q.kcal)}</span></button>`).join("")}</div>`;
-  let pre = ai.status === "done" && ai.result ? ai.result : null, kf = ai.factor || 1;
+  let pre = ai.status === "done" && ai.result ? Object.assign({ name: ai.result.name }, mealTotals(mealItems())) : null, kf = 1;
   if (ai.status === "done" && ai.label) {
     const v = labelValues(ai.label, ai.amount || 100);
     pre = { name: `${ai.label.name} (${fmtNum(ai.amount || 100)} ${ai.label.unit})`, kcal: v.kcal, protein: v.p, carbs: v.c, fat: v.f }; kf = 1;
@@ -646,7 +707,8 @@ function pageFood() {
       <button class="btn primary block" type="submit">Eintragen</button></form></details>`;
   h += `<h2>Mahlzeiten</h2>`;
   h += entries.length ? `<div class="card">${entries.map(e => `<div class="list-row"><div class="grow"><b>${esc(e.name)}</b>
-      <div class="small">${fmtNum(e.kcal)} kcal · ${fmtNum(e.p)} g Eiweiß${e.c ? ` · ${fmtNum(e.c)} g KH` : ""}${e.f ? ` · ${fmtNum(e.f)} g Fett` : ""}</div></div>
+      <div class="small">${fmtNum(e.kcal)} kcal · ${fmtNum(e.p)} g Eiweiß${e.c ? ` · ${fmtNum(e.c)} g KH` : ""}${e.f ? ` · ${fmtNum(e.f)} g Fett` : ""}</div>
+      ${e.items && e.items.length > 1 ? `<div class="small" style="opacity:.8">${e.items.map(x => `${esc(x.name)}${x.grams ? " " + fmtNum(x.grams) + " g" : ""}`).join(" · ")}</div>` : ""}</div>
       <button class="icon-btn" data-act="food-del" data-id="${e.id}" aria-label="${esc(e.name)} löschen">✕</button></div>`).join("")}</div>`
     : `<p class="small">Noch nichts eingetragen.</p>`;
   const week = [];
@@ -678,6 +740,67 @@ function pageFood() {
       <button class="btn primary block" type="submit">Speichern</button>
     </form></details>`;
   return h;
+}
+
+// ---- Einzelne Lebensmittel einer erkannten Mahlzeit ----
+const FI_KEYS = ["kcal", "protein", "carbs", "fat"];
+function mealItems() {
+  const a = ui.foodAI; if (!a || !a.result) return [];
+  if (!a.items) {
+    const src = a.result.items.length ? a.result.items
+      : [{ name: a.result.name, grams: 0, kcal: a.result.kcal, protein: a.result.protein, carbs: a.result.carbs, fat: a.result.fat }];
+    a.items = src.map(i => {
+      const it = { name: i.name, grams: i.grams || 0, orig: i.grams || 0 };
+      FI_KEYS.forEach(k => { it[k] = i[k] || 0; });
+      it.per = it.grams > 0 ? Object.fromEntries(FI_KEYS.map(k => [k, it[k] / it.grams])) : null;
+      return it;
+    });
+  }
+  return a.items;
+}
+function mealTotals(items) {
+  const t = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  for (const it of items) FI_KEYS.forEach(k => { t[k] += Number(it[k]) || 0; });
+  return t;
+}
+const fiTotalText = T => `<b>${fmtNum(T.kcal)} kcal</b> · ${fmtNum(T.protein, 1)} g Eiweiß · ${fmtNum(T.carbs, 1)} g KH · ${fmtNum(T.fat, 1)} g Fett`;
+const fiValsText = it => `${fmtNum(it.kcal)} kcal · ${fmtNum(it.protein, 1)} g Eiweiß · ${fmtNum(it.carbs, 1)} g KH · ${fmtNum(it.fat, 1)} g Fett`;
+function fiRowHtml(it, i) {
+  return `<div class="fi-row" data-fi-row="${i}"><div class="fi-top">
+      <div class="fi-name">${esc(it.name)}</div>
+      <div class="fi-grams"><button type="button" class="st" data-act="fi-step" data-i="${i}" data-d="-10" aria-label="10 g weniger">−</button>
+        <input type="text" inputmode="decimal" data-fi="${i}" data-k="grams" value="${it.grams ? esc(fmtNum(it.grams)) : ""}" placeholder="g" aria-label="${esc(it.name)} Gramm">
+        <button type="button" class="st" data-act="fi-step" data-i="${i}" data-d="10" aria-label="10 g mehr">+</button></div>
+      <button type="button" class="icon-btn" data-act="fi-del" data-i="${i}" aria-label="${esc(it.name)} entfernen">✕</button></div>
+    <div class="fi-vals" id="fiVals${i}">${fiValsText(it)}</div>
+    <details class="fold"${it.open ? " open" : ""} data-fi-open="${i}"><summary>Werte ändern</summary>
+      <label class="field" style="margin:8px 0 0"><span>Name</span><input type="text" data-fi="${i}" data-k="name" value="${esc(it.name)}"></label>
+      <div class="fi-edit">${[["kcal", "kcal"], ["protein", "Eiweiß g"], ["carbs", "KH g"], ["fat", "Fett g"]].map(([k, l]) =>
+        `<label><span>${l}</span><input type="text" inputmode="decimal" data-fi="${i}" data-k="${k}" value="${esc(fmtNum(it[k], k === "kcal" ? 0 : 1))}"></label>`).join("")}</div>
+    </details></div>`;
+}
+/** Wert eines Lebensmittels ändern, Rest automatisch nachziehen (ohne neu zu zeichnen) */
+function fiApply(i, k, raw, srcEl) {
+  const items = mealItems(), it = items[i]; if (!it) return;
+  if (k === "name") { it.name = String(raw).trim() || it.name; const n = document.querySelector(`[data-fi-row="${i}"] .fi-name`); if (n) n.textContent = it.name; return; }
+  const v = Math.max(0, parseNum(raw));
+  if (k === "grams") {
+    it.grams = v;
+    if (it.per) FI_KEYS.forEach(x => { it[x] = Math.round(it.per[x] * v * 10) / 10; });
+  } else {
+    it[k] = v;
+    if (it.grams > 0) { it.per = it.per || {}; FI_KEYS.forEach(x => { it.per[x] = it[x] / it.grams; }); }
+  }
+  const row = document.querySelector(`[data-fi-row="${i}"]`);
+  if (row) {
+    row.querySelectorAll("input[data-k]").forEach(inp => {
+      if (inp === srcEl || inp.dataset.k === "name") return;
+      const kk = inp.dataset.k;
+      inp.value = kk === "grams" ? (it.grams ? fmtNum(it.grams) : "") : fmtNum(it[kk], kk === "kcal" ? 0 : 1);
+    });
+    const vals = document.getElementById("fiVals" + i); if (vals) vals.textContent = fiValsText(it);
+  }
+  const tot = document.getElementById("fiTotal"); if (tot) tot.innerHTML = fiTotalText(mealTotals(items));
 }
 
 function labelValues(L, amt) {
@@ -929,6 +1052,9 @@ function pageMore() {
     ${item("profile", "👤", "Profil & Ziele", "Kalorien- und Makro-Richtwerte")}
     ${item("data", "💾", "Daten & Backup", "Sichern, Import vom PC")}
   </div>
+  <div class="card"><label class="switch-row"><span><b>📱 Bildschirm anlassen</b><span class="small" style="display:block">Display bleibt an, solange die App offen ist – so siehst du die Pause.</span></span>
+    <span class="switch"><input type="checkbox" data-change="keep-awake"${keepAwakeOn() ? " checked" : ""}><span></span></span></label>
+    <button class="btn sm" data-act="test-alarm" style="margin-top:10px">🔔 Alarm-Ton testen</button></div>
   <button class="btn primary block" data-act="share-app" style="margin-bottom:10px">📤 App mit Freunden teilen</button>
   <button class="btn block" data-act="force-update" style="margin-bottom:10px">🔄 Nach Update suchen</button>
   <p class="small" style="text-align:center">GIO-Trainer ${APP_VERSION} · läuft auf deinem iPhone · ${isStandalone() ? "als App installiert" : "im Browser"}</p>`;
@@ -1273,6 +1399,7 @@ const ACTIONS = {
   "discard-draft": () => { if (confirm("Eingaben verwerfen und mit den Werten vom letzten Mal neu starten?")) { clearDraft(); ui.trackSwaps = {}; ui.trackSwapsFor = null; render(); } },
   "ai-setup": () => { ui.aiSetupOpen = true; render(); setTimeout(() => { const d = $("#aiSettings"); if (d) d.scrollIntoView({ behavior: "smooth" }); }, 30); },
   "share-app": () => shareApp(),
+  "test-alarm": () => { audioInit(); alarm(); showAlarmFlash(); },
   "anim-pause": el => { const a = el.closest(".anim"); const on = a.classList.toggle("paused"); el.textContent = on ? "▶ Weiter" : "⏸ Pause";
     const v = a.querySelector("video"); if (v) { if (on) v.pause(); else v.play().catch(() => {}); } },
   "anim-slow": el => { const a = el.closest(".anim"); const on = a.classList.toggle("slow"); el.classList.toggle("on", on);
@@ -1309,12 +1436,40 @@ const ACTIONS = {
     saveData(); ui.foodAI = null; toast(`${a.label.name} eingetragen.`); render();
   },
   "ai-photo": () => { const h = $("#aiHint"); ui.foodAI = { hint: h ? h.value : (ui.foodAI && ui.foodAI.hint) || "" }; render(); $("#mealPhoto").click(); },
-  "ai-factor": el => { ui.foodAI.factor = Number(el.dataset.f); render(); },
+  "ai-factor": el => {
+    const f = Number(el.dataset.f), items = mealItems();
+    ui.foodAI.factor = f;
+    items.forEach(it => {
+      if (it.per && it.orig) { it.grams = Math.round(it.orig * f); FI_KEYS.forEach(x => { it[x] = Math.round(it.per[x] * it.grams * 10) / 10; }); }
+      else { const base = it.base || (it.base = Object.fromEntries(FI_KEYS.map(x => [x, it[x]]))); FI_KEYS.forEach(x => { it[x] = Math.round(base[x] * f * 10) / 10; }); }
+    });
+    render();
+  },
+  "fi-step": el => {
+    const i = Number(el.dataset.i), it = mealItems()[i]; if (!it) return;
+    const inp = document.querySelector(`[data-fi-row="${i}"] input[data-k="grams"]`);
+    const next = Math.max(0, (it.grams || 0) + Number(el.dataset.d));
+    if (inp) inp.value = fmtNum(next);
+    fiApply(i, "grams", next, inp);
+  },
+  "fi-del": el => {
+    const i = Number(el.dataset.i), items = mealItems();
+    if (items.length <= 1) { toast("Mindestens ein Lebensmittel muss bleiben.", "error"); return; }
+    items.splice(i, 1); render();
+  },
+  "fi-new": () => {
+    const items = mealItems();
+    items.push({ name: "Neues Lebensmittel", grams: 0, orig: 0, kcal: 0, protein: 0, carbs: 0, fat: 0, per: null, open: true });
+    render();
+    setTimeout(() => { const inp = document.querySelector(`[data-fi-row="${items.length - 1}"] input[data-k="name"]`); if (inp) { inp.focus(); inp.select(); } }, 50);
+  },
   "ai-add": () => {
     const a = ui.foodAI; if (!a || !a.result) return;
-    const r = a.result, k = a.factor || 1, r1 = v => Math.round(v * k * 10) / 10;
-    DB.food.push({ id: newId(), date: ui.foodDate || todayISO(), name: r.name, kcal: Math.round(r.kcal * k), p: r1(r.protein), c: r1(r.carbs), f: r1(r.fat) });
-    saveData(); ui.foodAI = null; toast(`${r.name} eingetragen.`); render();
+    const items = mealItems(), T = mealTotals(items), r1 = v => Math.round(v * 10) / 10;
+    if (T.kcal <= 0) { toast("Die Mahlzeit hat 0 kcal – bitte Mengen prüfen.", "error"); return; }
+    DB.food.push({ id: newId(), date: ui.foodDate || todayISO(), name: a.result.name, kcal: Math.round(T.kcal), p: r1(T.protein), c: r1(T.carbs), f: r1(T.fat),
+                   items: items.map(it => ({ name: it.name, grams: it.grams, kcal: Math.round(it.kcal) })) });
+    saveData(); ui.foodAI = null; toast(`${a.result.name} eingetragen.`); render();
   },
   "ai-remove": () => {
     if (!confirm("API-Schlüssel von diesem Gerät löschen?")) return;
@@ -1557,6 +1712,8 @@ const CHANGES = {
     if (draft && draft.workoutId !== Number(el.value)) clearDraft();
     ui.trackId = Number(el.value); ui.howtoOpen = null; ui.trackSwapsFor = null; ui.swapOpen = null; render();
   },
+  "keep-awake": el => { DB.meta.keep_awake = el.checked; saveData(); if (el.checked) keepAwake(); else releaseAwake();
+    toast(el.checked ? "Bildschirm bleibt an." : "Bildschirm darf wieder ausgehen."); },
   "progress-ex": el => { ui.progress.exercise = el.value; render(); },
   "progress-log": el => { ui.progress.logId = Number(el.value); render(); },
   "atlas-ex": el => { ui.atlas.exercise = el.value; render(); },
@@ -1576,6 +1733,8 @@ document.addEventListener("submit", ev => {
   FORMS[f.dataset.form](f);
 });
 document.addEventListener("input", ev => {
+  const fi = ev.target.closest && ev.target.closest("[data-fi]");
+  if (fi) { fiApply(Number(fi.dataset.fi), fi.dataset.k, fi.value, fi); return; }
   if (ev.target.id === "labelAmount" && ui.foodAI && ui.foodAI.label) {
     const amt = parseNum(ev.target.value);
     ui.foodAI.amount = amt;
@@ -1584,6 +1743,7 @@ document.addEventListener("input", ev => {
 });
 document.addEventListener("toggle", ev => {
   const d = ev.target;
+  if (d.tagName === "DETAILS" && d.dataset.fiOpen !== undefined) { const it = mealItems()[Number(d.dataset.fiOpen)]; if (it) it.open = d.open; return; }
   if (d.tagName !== "DETAILS" || !d.dataset.howto || !ui.howtoOpen) return;
   if (d.open) ui.howtoOpen.add(d.dataset.howto); else ui.howtoOpen.delete(d.dataset.howto);
 }, true);
@@ -1623,6 +1783,7 @@ function sessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /*
     if (gTokenValid() && Date.now() - (g.lastSync || 0) > 15 * 60000) runGoogleSync();
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  keepAwake();
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
       reg.update().catch(() => {});
