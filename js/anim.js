@@ -461,7 +461,7 @@ function howtoHtml(name, primary, secondary, opts = {}) {
   const tips = TIPS[name];
   const yt = "https://www.youtube.com/results?search_query=" + encodeURIComponent(name + " richtige Ausführung");
   return `<div class="howto">
-    ${ANIMS[name] ? `<div class="anim" data-anim="${esc(name)}"><video data-exvideo muted loop playsinline preload="metadata" class="ex-video"><source src="videos/${exerciseSlug(name)}.mp4" type="video/mp4"></video>${animSvg(name)}
+    ${ANIMS[name] ? `<div class="anim" data-anim="${esc(name)}"><video data-exvideo muted loop playsinline preload="metadata" class="ex-video"><source src="videos/${exerciseSlug(name)}.mp4?v=${APP_VERSION}" type="video/mp4"></video>${animSvg(name)}
         <div class="anim-ctl"><button type="button" class="chip" data-act="anim-pause">⏸ Pause</button>
         <button type="button" class="chip" data-act="anim-slow">🐢 Zeitlupe</button>
         <span class="small">Blass = Endposition</span></div></div>`
