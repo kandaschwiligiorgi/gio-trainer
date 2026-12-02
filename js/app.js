@@ -21,7 +21,7 @@ const PAGES = {
   create:    { title: "Workout erstellen", tab: "plan", back: "plan", render: pageCreate },
   track:     { title: "Training tracken", tab: "track", render: pageTrack },
   progress:  { title: "Dein Fortschritt", tab: "progress", render: pageProgress },
-  more:      { title: "Mehr", tab: "more", render: pageMore },
+  more:      { title: "Profil & Mehr", tab: "more", render: pageMore },
   atlas:     { title: "Übungen & Muskelatlas", tab: "more", back: "more", render: pageAtlas },
   profile:   { title: "Profil & Ziele", tab: "more", back: "more", render: pageProfile },
   data:      { title: "Daten & Backup", tab: "more", back: "more", render: pageData },
@@ -69,92 +69,116 @@ function toast(msg, kind) {
 // ======================================================================
 // Dashboard
 // ======================================================================
+/** Sätze pro Muskelgruppe der letzten 7 Tage (Hauptmuskel = 1, unterstützend = ½) */
+function weekMuscleCounts() {
+  const from = shiftDay(todayISO(), -6), counts = {};
+  GROUPS.forEach(g => { counts[g] = 0; });
+  for (const s of allSets()) {
+    if ((s.performed_on || "") < from) continue;
+    const m = MUSCLE_MAP[s.exercise] || BASE_MAP[s.exercise]; if (!m) continue;
+    m[0].forEach(g => { if (g in counts) counts[g] += 1; });
+    m[1].forEach(g => { if (g in counts) counts[g] += 0.5; });
+  }
+  return counts;
+}
+function exerciseMeta(e) {
+  const prog = progression(e.name, e.reps, parseInt(e.sets, 10) || 1);
+  const w = prog.sets && prog.sets.length ? Math.max(...prog.sets.map(x => x[0] || 0)) : 0;
+  return `${e.sets} Sätze · ${esc(e.reps)} Wdh.${w ? ` · ${fmtKg(w)} kg` : ""}`;
+}
+function weekStripHtml(workouts, selDay) {
+  const now = new Date(), mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekdayIndex(now));
+  const doneDays = new Set(DB.logs.map(l => l.performed_on));
+  return `<div class="week-strip">${DAYS.map((d, i) => {
+    const dt = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i), iso = toISO(dt);
+    const planned = workouts.some(w => w.day === d), done = doneDays.has(iso);
+    return `<button class="ws-day${d === selDay ? " sel" : ""}${iso === todayISO() ? " today" : ""}${planned ? " planned" : ""}" data-act="dash-day" data-day="${d}">
+      <span class="ws-name">${d.slice(0, 2)}</span><span class="ws-num">${dt.getDate()}</span><span class="ws-dot">${done ? "✓" : planned ? "●" : ""}</span></button>`;
+  }).join("")}</div>`;
+}
+
 function pageDashboard() {
   const p = DB.profile;
-  const hello = p.name ? `Hallo, ${esc(p.name)} 👋` : "Dein Training. Dein Fortschritt.";
   const workouts = getWorkouts();
   const now = new Date();
   const weekStart = toISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - weekdayIndex(now)));
-  const logCount = DB.logs.length;
-  const weekCount = DB.logs.filter(l => (l.performed_on || "") >= weekStart).length;
+  const weekLogs = DB.logs.filter(l => (l.performed_on || "") >= weekStart);
   const target = parseInt(p.weekly_target, 10) || 3;
-  const recent = sortedLogsDesc().slice(0, 5);
   const today = todayName();
+  if (!ui.dashDay) ui.dashDay = today;
+  const selW = workouts.find(w => w.day === ui.dashDay);
+  const streak = weekStreak();
 
-  let h = `<div class="hero"><img src="icons/icon-192.png" alt="GIO-Trainer Logo" class="hero-logo"><div class="kicker">GIO-Trainer · Personal Fitness</div>
-    <div class="hero-title">${hello}</div>
-    <div class="sub">Plane deine Trainingstage, tracke jeden Satz und behalte deine Entwicklung im Blick.</div></div>`;
+  let h = `<div class="greet"><div><div class="kicker">${DAYS[weekdayIndex(now)]}, ${fmtDate(todayISO()).slice(0, 6)}</div>
+      <div class="greet-title">${p.name ? `Hallo, ${esc(p.name)}` : "Los geht's"}</div></div>
+      <div class="streak-chip" title="Wochen in Folge">🔥 ${streak}</div></div>`;
 
   if (!isStandalone() && !DB.meta.hide_install) {
     h += `<div class="alert info"><b>Als App installieren:</b> In Safari unten auf <b>Teilen</b> <span aria-hidden="true">⬆︎</span> tippen,
-      dann <b>„Zum Home-Bildschirm“</b>. Danach startet der GIO-Trainer mit eigenem Icon und funktioniert auch offline.
-      <div style="margin-top:8px"><button class="btn sm" data-act="hide-install">Ausblenden</button></div></div>`;
+      dann <b>„Zum Home-Bildschirm“</b>.<div style="margin-top:8px"><button class="btn sm" data-act="hide-install">Ausblenden</button></div></div>`;
   }
   const lastBackup = DB.meta.last_backup;
-  if (logCount >= 3 && (!lastBackup || (Date.now() - new Date(lastBackup).getTime()) > 14 * 864e5)) {
+  if (DB.logs.length >= 3 && (!lastBackup || (Date.now() - new Date(lastBackup).getTime()) > 14 * 864e5)) {
     h += `<div class="alert warn">💾 Dein letztes Backup ist ${lastBackup ? "über 2 Wochen alt" : "noch nicht erstellt"}.
       <div style="margin-top:8px"><button class="btn sm" data-act="backup-json">Jetzt sichern</button></div></div>`;
   }
 
-  h += `<div class="metrics">
-    ${metric("Workouts gesamt", logCount)}
-    ${metric("Diese Woche", `${weekCount} / ${target}`)}
-    ${metric("Geplante Tage", workouts.length)}
-    ${metric("Trainingsziel", esc(p.goal.replace(" und ", " & ")), true)}
-  </div>
-  <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${target}" aria-valuenow="${weekCount}"><div style="width:${Math.min(100, weekCount / Math.max(1, target) * 100)}%"></div></div>
-  <div class="small">Wochenziel: ${weekCount} von ${target} Einheiten</div>`;
+  // ---- Mein Plan ----
+  h += `<div class="sec-head"><span class="sec-title">Mein Plan</span><button class="linkbtn" data-act="nav" data-page="plan">Bearbeiten ›</button></div>`;
+  h += weekStripHtml(workouts, ui.dashDay);
+  if (!workouts.length) {
+    h += `<div class="card plan-card"><div class="empty" style="padding:14px 0">Noch kein Plan.<div class="btn-row" style="margin-bottom:0">
+      <button class="btn primary" data-act="nav" data-page="templates">📋 Vorlage wählen</button><button class="btn" data-act="new-workout">➕ Selbst erstellen</button></div></div></div>`;
+  } else if (!selW) {
+    const next = workouts.find(w => DAYS.indexOf(w.day) > DAYS.indexOf(ui.dashDay)) || workouts[0];
+    h += `<div class="card plan-card rest-day"><div style="font-size:34px">💤</div><b>Ruhetag</b>
+      <div class="small">Erholung gehört zum Training. Nächstes Training: <b>${esc(next.day)}</b> · ${esc(workoutLabel(next))}</div>
+      <button class="btn sm" data-act="dash-day" data-day="${next.day}" style="margin-top:10px">${esc(next.day)} ansehen</button></div>`;
+  } else {
+    const mins = { "45–60 Minuten": "45–60", "60–75 Minuten": "60–75", "90 Minuten": "90" }[selW.duration] || "60";
+    h += `<div class="card plan-card"><div class="pc-head"><div><div class="pc-title">${esc(workoutLabel(selW))}</div>
+        <div class="small">${selW.exercises.length} Übungen · ~${mins} Min${selW.day === today ? " · <b style=\"color:var(--green)\">HEUTE</b>" : ""}</div></div></div>
+      <div class="ex-list">${selW.exercises.map(e => `<div class="ex-row">${exThumb(e.name)}<div class="ex-info"><b>${esc(e.name)}</b>
+        <span class="small">${exerciseMeta(e)}</span></div></div>`).join("")}</div>
+      <button class="btn start-btn" data-act="start-workout" data-id="${selW.id}">▶ Training starten</button></div>`;
+  }
+
+  // ---- Diese Woche ----
+  const counts = weekMuscleCounts();
+  const weekSets = weekLogs.reduce((n, l) => n + l.sets.length, 0);
+  const weekVol = weekLogs.reduce((n, l) => n + l.sets.reduce((m, s) => m + s.weight * s.reps, 0), 0);
+  h += `<div class="sec-head"><span class="sec-title">Diese Woche</span><button class="linkbtn" data-act="nav" data-page="progress">Fortschritt ›</button></div>
+    <div class="card"><div class="wk-stats">
+      <div><span class="wk-v">${weekLogs.length}<small>/${target}</small></span><span class="small">Trainings</span></div>
+      <div><span class="wk-v">${weekSets}</span><span class="small">Sätze</span></div>
+      <div><span class="wk-v">${fmtNum(weekVol / 1000, 1)}<small> t</small></span><span class="small">Volumen</span></div></div>
+      <div class="progress"><div style="width:${Math.min(100, weekLogs.length / Math.max(1, target) * 100)}%"></div></div>
+      <div class="heat"><figure>${muscleHeatSvg("front", counts)}<figcaption>Vorne</figcaption></figure>
+        <figure>${muscleHeatSvg("back", counts)}<figcaption>Hinten</figcaption></figure></div>
+      <div class="heat-legend"><span><i class="mh-0"></i>0</span><span><i class="mh-1"></i>1–5</span><span><i class="mh-2"></i>6–9</span><span><i class="mh-3"></i>10+ Sätze</span></div></div>`;
+
+  // ---- Heute ----
   const nt = nutritionTargets(p), today0 = dayTotals(todayISO());
-  h += `<div class="card tap" data-act="nav" data-page="food" style="margin-top:12px"><div class="card-head"><b>🍽️ Ernährung heute</b><span class="small">eintragen ›</span></div>
-    <div class="small" style="margin-top:4px">${fmtNum(today0.kcal)}${nt ? ` / ${fmtNum(nt.kcal)}` : ""} kcal · ${fmtNum(today0.p)}${nt ? ` / ${fmtNum(nt.protein)}` : ""} g Eiweiß</div>
-    ${nt ? `<div class="progress"><div style="width:${Math.min(100, today0.kcal / nt.kcal * 100)}%"></div></div>` : ""}</div>`;
-  const ht = healthTargets(), td = dayData(todayISO()), lastNight = td.sleepMin ? td : dayData(todayISO());
-  h += `<div class="card"><div class="card-head"><b>Heute</b><button class="btn sm" data-act="nav" data-page="health">Details ›</button></div>
-    <div class="today-grid">
-      <div class="tg"><div class="tg-ic">💧</div><div class="tg-v">${fmtNum((td.water || 0) / 1000, 2)} l</div><div class="small">von ${fmtNum(ht.water / 1000, 1)} l</div>
-        <div class="progress"><div style="width:${Math.min(100, (td.water || 0) / ht.water * 100)}%;background:#2f8fd8"></div></div>
-        <button class="btn sm block" data-act="water" data-ml="250" style="margin-top:6px">+ Glas</button></div>
-      <div class="tg"><div class="tg-ic">👣</div><div class="tg-v">${td.steps ? fmtNum(td.steps) : "–"}</div><div class="small">von ${fmtNum(ht.steps)} Schritten</div>
-        <div class="progress"><div style="width:${Math.min(100, (td.steps || 0) / ht.steps * 100)}%"></div></div></div>
-      <div class="tg"><div class="tg-ic">😴</div><div class="tg-v">${lastNight.sleepMin ? fmtSleep(lastNight.sleepMin).replace(" min", "") : "–"}</div><div class="small">Schlaf letzte Nacht</div>
-        <div class="progress"><div style="width:${Math.min(100, (lastNight.sleepMin || 0) / 60 / ht.sleep * 100)}%;background:#7a5bd6"></div></div></div>
-    </div></div>`;
+  const ht = healthTargets(), td = dayData(todayISO());
+  h += `<div class="sec-head"><span class="sec-title">Heute</span><button class="linkbtn" data-act="nav" data-page="health">Gesundheit ›</button></div>
+    <div class="tiles">
+      <div class="tile tap" data-act="nav" data-page="food"><span class="tile-ic">🍽️</span><span class="tile-v">${fmtNum(today0.kcal)}</span>
+        <span class="small">${nt ? `von ${fmtNum(nt.kcal)} kcal` : "kcal"}</span>${nt ? `<div class="progress"><div style="width:${Math.min(100, today0.kcal / nt.kcal * 100)}%"></div></div>` : ""}</div>
+      <div class="tile"><span class="tile-ic">💧</span><span class="tile-v">${fmtNum((td.water || 0) / 1000, 2)} l</span><span class="small">von ${fmtNum(ht.water / 1000, 1)} l</span>
+        <button class="btn sm" data-act="water" data-ml="250" style="margin-top:6px">+ Glas</button></div>
+      <div class="tile tap" data-act="nav" data-page="health"><span class="tile-ic">👣</span><span class="tile-v">${td.steps ? fmtNum(td.steps) : "–"}</span><span class="small">Schritte</span></div>
+      <div class="tile tap" data-act="nav" data-page="health"><span class="tile-ic">😴</span><span class="tile-v">${td.sleepMin ? fmtSleep(td.sleepMin).replace(" min", "") : "–"}</span><span class="small">Schlaf</span></div>
+    </div>`;
+  if (aiReady()) h += `<div class="card tap coach-teaser" data-act="nav" data-page="coach"><span style="font-size:26px">🤖</span><div><b>KI-Coach fragen</b>
+    <div class="small">Wochenauswertung, nächstes Training, Ernährungstipps</div></div><span class="chev">›</span></div>`;
 
-  const streak = weekStreak();
-  h += `<div class="card streak-card"><div class="streak-fire">${streak ? "🔥" : "💤"}</div><div>
-      <b>${streak ? `${streak} ${streak === 1 ? "Woche" : "Wochen"} in Folge` : "Noch keine Serie"}</b>
-      <div class="small">${streak ? `Wochenziel (${target}×) geschafft – bleib dran!` : `Schaff ${target} Trainings in einer Woche, um eine Serie zu starten.`}</div></div></div>
-    <div class="card"><b>Trainingskalender</b><div style="margin-top:10px">${calendarHtml(12)}</div></div>`;
-  if (aiReady()) h += `<div class="card tap" data-act="nav" data-page="coach"><div class="card-head"><b>🤖 KI-Coach</b><span class="small">fragen ›</span></div>
-    <div class="small" style="margin-top:4px">Wochenauswertung, nächstes Training, Ernährungstipps – auf Basis deiner Daten.</div></div>`;
-  h += `<h2>Deine Woche</h2>`;
-  if (workouts.length) {
-    for (const w of workouts) {
-      const isToday = w.day === today;
-      h += `<div class="card tap" data-act="start-workout" data-id="${w.id}">
-        <div class="kicker">${esc(w.day)} ${isToday ? '<span class="badge">HEUTE</span>' : ""}</div>
-        <h3 style="margin:5px 0 2px">${esc(workoutLabel(w))}</h3>
-        <div class="small">${w.exercises.length} Übungen · ${esc(w.duration)}</div></div>`;
-    }
-  } else {
-    h += `<div class="alert info">Dein Wochenplan ist noch leer.</div>`;
-  }
-  h += `<div class="btn-row">
-    <button class="btn primary" data-act="nav" data-page="create">Workout planen</button>
-    <button class="btn" data-act="nav" data-page="track">Training starten</button></div>`;
-
-  h += `<h2>Letzte Workouts</h2>`;
+  const recent = sortedLogsDesc().slice(0, 3);
   if (recent.length) {
-    for (const r of recent) {
+    h += `<div class="sec-head"><span class="sec-title">Letzte Workouts</span></div><div class="card">${recent.map(r => {
       const vol = r.sets.reduce((n, s) => n + s.weight * s.reps, 0);
-      h += `<div class="card"><div class="kicker">${fmtDate(r.performed_on)}</div>
-        <b>${esc(r.workout_day || "Training")}</b>
-        <div class="small">${r.sets.length} Sätze · ${fmtNum(vol)} kg Volumen</div></div>`;
-    }
-  } else {
-    h += `<div class="small">Noch keine Einheit protokolliert.</div>`;
+      return `<div class="list-row"><div class="grow"><b>${esc(r.workout_day || "Training")}</b><div class="small">${fmtDate(r.performed_on)} · ${r.sets.length} Sätze · ${fmtNum(vol)} kg${r.duration_min ? ` · ${r.duration_min} Min` : ""}</div></div></div>`;
+    }).join("")}</div>`;
   }
-  h += `<p class="small" style="margin-top:18px">Tipp: Für Fettabbau und Muskelerhalt sind regelmäßiges Krafttraining, ein moderates Kaloriendefizit und ausreichend Protein entscheidend.</p>`;
   return h;
 }
 
@@ -264,10 +288,12 @@ function alternativesFor(e, w) {
     return { name: n, muscle: m, reps: le[2], equip: EQUIP[n] || (le[3] === "Eigene Übung" ? "eigene Übung" : ""), back: n === e.orig };
   });
 }
+const setCount = (e, idx) => (parseInt(e.sets, 10) || 1) + (((ui.trackExtra || {})[idx]) || 0);
+
 function pageTrack() {
   const workouts = getWorkouts();
   if (!workouts.length) return `<div class="empty"><div class="big">🏋️</div>Erstelle zuerst ein Workout im Wochenplan.
-    <div style="margin-top:14px"><button class="btn primary" data-act="new-workout">➕ Workout erstellen</button></div></div>`;
+    <div style="margin-top:14px"><button class="btn primary" data-act="nav" data-page="templates">📋 Vorlage wählen</button></div></div>`;
   const draft = loadDraft();
   if (!workouts.some(w => w.id === ui.trackId)) {
     ui.trackId = draft && workouts.some(w => w.id === draft.workoutId) ? draft.workoutId
@@ -275,39 +301,50 @@ function pageTrack() {
   }
   const w = workouts.find(x => x.id === ui.trackId);
   const d = draft && draft.workoutId === w.id ? draft : null;
-  if (ui.trackSwapsFor !== w.id) { ui.trackSwaps = (d && d.swaps) || {}; ui.trackSwapsFor = w.id; }
+  if (ui.trackSwapsFor !== w.id) {
+    ui.trackSwaps = (d && d.swaps) || {}; ui.trackExtra = (d && d.extra) || {}; ui.trackStart = (d && d.startedAt) || 0;
+    ui.trackSwapsFor = w.id;
+  }
   const rest = DB.meta.rest_seconds || 90;
 
-  let h = `<label class="field"><span>Workout auswählen</span><select data-change="track-workout">${workouts.map(x =>
-    opt(x.id, `${x.day} · ${workoutLabel(x)}`, x.id === w.id)).join("")}</select></label>`;
+  let h = `<div class="session-head">
+    <select class="session-select" data-change="track-workout" aria-label="Workout auswählen">${workouts.map(x =>
+      opt(x.id, `${x.day} · ${workoutLabel(x)}`, x.id === w.id)).join("")}</select>
+    <div class="session-stats">
+      <div><span class="ss-v" id="sDur">0:00</span><span class="ss-l">Dauer</span></div>
+      <div><span class="ss-v" id="sKcal">0</span><span class="ss-l">kcal</span></div>
+      <div><span class="ss-v" id="sVol">0</span><span class="ss-l">Volumen kg</span></div>
+      <div><span class="ss-v" id="sSets">0/0</span><span class="ss-l">Sätze</span></div>
+    </div>
+    ${ui.trackStart ? "" : `<button class="btn start-btn" data-act="session-start" style="margin-top:10px">▶ Training starten</button>`}
+  </div>`;
   if (!w.exercises.length) return h + `<div class="alert warn">Dieses Workout hat keine Übungen. Füge im Wochenplan welche hinzu.</div>`;
-  if (d) h += `<div class="alert info">Entwurf wiederhergestellt – deine Eingaben von vorhin sind noch da.</div>`;
-  h += `<div class="rest-presets"><span class="small">Pausenzeit:</span>${[60, 90, 120, 180].map(s =>
+  if (d && !ui.trackStart) h += `<div class="alert info">Entwurf wiederhergestellt – deine Eingaben von vorhin sind noch da.</div>`;
+  h += `<div class="rest-presets"><span class="small">Pause:</span>${[60, 90, 120, 180].map(s =>
     `<button class="chip${s === rest ? " on" : ""}" data-act="rest-preset" data-s="${s}">${s} s</button>`).join("")}</div>
-    <p class="small" style="margin-top:-4px">Grau = Vorschlag (letztes Mal bzw. Steigerung). Tippe <b>✓</b>, wenn der Satz geschafft ist – das übernimmt die Werte und startet die Pause.</p>
-    <form data-form="track-save" id="trackForm">
-    <label class="field"><span>Trainingsdatum</span><input type="date" name="date" value="${esc(d ? d.date : todayISO())}" max="2100-12-31"></label>`;
+    <form data-form="track-save" id="trackForm">`;
   const exs = sessionExercises(w);
-  if (!ui.howtoOpen) ui.howtoOpen = new Set(exs.length ? [exs[0].name] : []);
+  if (!ui.howtoOpen) ui.howtoOpen = new Set();
   exs.forEach((e, idx) => {
     const [prim, sec] = MUSCLE_MAP[e.name] || [[e.muscle].filter(m => GROUPS.includes(m)), []];
     const prog = progression(e.name, e.reps, parseInt(e.sets, 10) || 1);
-    h += `<div class="card ex-card"><div class="ex-head"><div><b>${esc(e.name)}</b> <span class="small">· Ziel ${e.sets} × ${esc(e.reps)}</span>
-        ${EQUIP[e.name] ? `<div class="small">🏷️ ${esc(EQUIP[e.name])}</div>` : ""}</div>
-        <button type="button" class="btn sm swap-btn${ui.swapOpen === idx ? " on" : ""}" data-act="swap-open" data-idx="${idx}" aria-label="Übung tauschen">⇄ Tauschen</button></div>
+    const n = setCount(e, idx);
+    h += `<div class="card ex-card" data-ex="${idx}"><div class="ex-head2">${exThumb(e.name, true)}
+        <div class="ex-info"><div class="ex-num">${idx + 1}/${exs.length}${EQUIP[e.name] ? " · " + esc(EQUIP[e.name]) : ""}</div><b class="ex-name">${esc(e.name)}</b>
+          <span class="small">Ziel ${e.sets} × ${esc(e.reps)}${prog.last ? ` · zuletzt ${esc(prog.last)}` : ""}</span></div>
+        <button type="button" class="icon-btn swap-ic${ui.swapOpen === idx ? " on" : ""}" data-act="swap-open" data-idx="${idx}" aria-label="Übung tauschen">⇄</button></div>
       ${e.swapped ? `<div class="swap-note">Heute statt <b>${esc(e.orig)}</b> ·
         <button type="button" class="linkbtn" data-act="swap-undo" data-idx="${idx}">↩ zurück</button> ·
         <button type="button" class="linkbtn" data-act="swap-keep" data-idx="${idx}">📌 dauerhaft im Plan</button></div>` : ""}
       ${ui.swapOpen === idx ? `<div class="swap-list"><div class="small" style="font-weight:700;margin-bottom:4px">Gerät besetzt oder nicht da? Wähle eine Alternative:</div>
         ${alternativesFor(e, w).map(a => `<button type="button" class="swap-item" data-act="swap-to" data-idx="${idx}" data-name="${esc(a.name)}" data-muscle="${esc(a.muscle)}" data-reps="${esc(a.reps)}">
-          <span><b>${esc(a.name)}</b>${a.back ? " <span class=\"badge\">ORIGINAL</span>" : ""}<span class="small">${esc(a.muscle)}${a.equip ? " · " + esc(a.equip) : ""} · ${esc(a.reps)} Wdh.</span></span><span class="swap-go">⇄</span></button>`).join("") || '<p class="small">Keine passende Alternative in der Bibliothek.</p>'}
+          ${exThumb(a.name)}<span class="grow"><b>${esc(a.name)}</b>${a.back ? " <span class=\"badge\">ORIGINAL</span>" : ""}<span class="small">${esc(a.muscle)}${a.equip ? " · " + esc(a.equip) : ""} · ${esc(a.reps)} Wdh.</span></span><span class="swap-go">⇄</span></button>`).join("") || '<p class="small">Keine passende Alternative in der Bibliothek.</p>'}
       </div>` : ""}
-      ${prog.last ? `<div class="small last-line">Letztes Mal (${fmtDate(prog.lastDate)}): ${esc(prog.last)}</div>` : ""}
       ${prog.tip ? `<div class="prog-tip">💡 ${esc(prog.tip)}</div>` : ""}
       <details class="fold howto-fold" data-howto="${esc(e.name)}"${ui.howtoOpen.has(e.name) ? " open" : ""}>
         <summary>So geht's & Muskeln</summary>${howtoHtml(e.name, prim, sec)}</details>
       <div class="set-head"><span>Satz</span><span>kg</span><span>Wdh.</span><span></span></div>`;
-    for (let sn = 1; sn <= (parseInt(e.sets, 10) || 1); sn++) {
+    for (let sn = 1; sn <= n; sn++) {
       const key = `${idx}_${sn}`;
       const [sw, sr] = prog.sets[sn - 1] || prog.sets[prog.sets.length - 1] || [0, 0];
       const v = d && d.values[key] ? d.values[key] : ["", "", false];
@@ -322,14 +359,45 @@ function pageTrack() {
         <input type="hidden" name="d_${key}" value="${v[2] ? 1 : ""}">
         <button type="button" class="check" data-act="set-done" aria-label="Satz ${sn} erledigt">✓</button></div>`;
     }
-    h += `</div>`;
+    h += `<div class="set-actions"><button type="button" class="btn sm" data-act="add-set" data-idx="${idx}">＋ Satz</button>
+      ${n > (parseInt(e.sets, 10) || 1) ? `<button type="button" class="btn sm" data-act="remove-set" data-idx="${idx}">− Satz</button>` : ""}
+      <button type="button" class="btn sm" data-act="mark-all" data-idx="${idx}">✓ Alle abhaken</button></div></div>`;
   });
-  h += `<label class="field"><span>Notizen (optional)</span><textarea name="notes" placeholder="z. B. Energie, Technik, Bestleistung …">${esc(d ? d.notes : "")}</textarea></label>
-    <button class="btn primary block" type="submit">✅ Training speichern</button>
-    ${d ? '<button class="btn block" type="button" data-act="discard-draft" style="margin-top:10px">Entwurf verwerfen</button>' : ""}
+  h += `<details class="fold card"><summary>Datum & Notizen</summary>
+      <label class="field" style="margin-top:8px"><span>Trainingsdatum</span><input type="date" name="date" value="${esc(d ? d.date : todayISO())}" max="2100-12-31"></label>
+      <label class="field"><span>Notizen (optional)</span><textarea name="notes" placeholder="z. B. Energie, Technik, Bestleistung …">${esc(d ? d.notes : "")}</textarea></label>
+      ${d ? '<button class="btn block" type="button" data-act="discard-draft">Entwurf verwerfen</button>' : ""}</details>
+    <div class="finish-bar"><button class="btn start-btn" type="submit">✓ Training beenden</button></div>
     </form>`;
   return h;
 }
+
+/** Dauer, kcal, Volumen und Satz-Zähler oben live aktualisieren */
+function updateSessionStats() {
+  const form = $("#trackForm"); if (!form || ui.page !== "track") return;
+  let vol = 0, done = 0, total = 0;
+  form.querySelectorAll("[data-key]").forEach(row => {
+    total++;
+    if (!row.classList.contains("done")) return;
+    done++;
+    const k = row.dataset.key, wi = form.elements["w_" + k], ri = form.elements["r_" + k];
+    vol += parseNum(wi.value || wi.placeholder) * (parseInt(parseNum(ri.value || ri.placeholder), 10) || 0);
+  });
+  const mins = ui.trackStart ? (Date.now() - ui.trackStart) / 60000 : 0;
+  const kg = Number(DB.profile.weight) || 75;
+  const kcal = Math.round(mins * 5 * 3.5 * kg / 200); // Krafttraining ≈ 5 MET
+  const sec = Math.floor(mins * 60);
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set("sDur", sec >= 3600 ? `${Math.floor(sec / 3600)}:${String(Math.floor(sec % 3600 / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`);
+  set("sKcal", fmtNum(kcal)); set("sVol", fmtNum(vol)); set("sSets", `${done}/${total}`);
+}
+function startSession() {
+  if (ui.trackStart) return;
+  ui.trackStart = Date.now();
+  const btn = document.querySelector('[data-act="session-start"]'); if (btn) btn.remove();
+  saveTrackDraft();
+}
+setInterval(updateSessionStats, 1000);
 
 /** Letzte Einheit einer Übung + Steigerungsvorschlag */
 function progression(name, repsText, plannedSets) {
@@ -366,9 +434,10 @@ function readTrackForm(form) {
   const fd = new FormData(form);
   const values = {}, entries = [];
   sessionExercises(w).forEach((e, idx) => {
-    for (let sn = 1; sn <= (parseInt(e.sets, 10) || 1); sn++) {
+    for (let sn = 1; sn <= setCount(e, idx); sn++) {
       const key = `${idx}_${sn}`;
       const wIn = form.elements["w_" + key], rIn = form.elements["r_" + key];
+      if (!wIn || !rIn) continue;
       const wRaw = (fd.get("w_" + key) || "").trim(), rRaw = (fd.get("r_" + key) || "").trim();
       const done = fd.get("d_" + key) === "1";
       values[key] = [wRaw, rRaw, done];
@@ -383,13 +452,15 @@ function readTrackForm(form) {
 function saveTrackDraft() {
   const form = $("#trackForm"); if (!form) return;
   const r = readTrackForm(form);
-  saveDraft({ workoutId: r.w.id, date: r.date, notes: r.notes, values: r.values, swaps: ui.trackSwaps || {}, saved_at: Date.now() });
+  saveDraft({ workoutId: r.w.id, date: r.date, notes: r.notes, values: r.values, swaps: ui.trackSwaps || {},
+              extra: ui.trackExtra || {}, startedAt: ui.trackStart || 0, saved_at: Date.now() });
 }
 
 function bindTrack() {
   const form = $("#trackForm"); if (!form) return;
   let t;
-  form.addEventListener("input", () => { clearTimeout(t); t = setTimeout(saveTrackDraft, 300); });
+  form.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { saveTrackDraft(); updateSessionStats(); }, 300); });
+  updateSessionStats();
   form.querySelectorAll('input[inputmode]').forEach(inp => inp.addEventListener("focus", () => inp.select()));
 }
 
@@ -1323,7 +1394,11 @@ const ACTIONS = {
   back: () => go(PAGES[ui.page].back || "dashboard"),
   "hide-install": () => { DB.meta.hide_install = true; saveData(); render(); },
   "new-workout": () => { ui.create = null; go("create"); },
-  "start-workout": el => { ui.trackId = Number(el.dataset.id); ui.howtoOpen = null; go("track"); },
+  "start-workout": el => {
+    const id = Number(el.dataset.id), dr = loadDraft();
+    if (dr && dr.workoutId !== id) { if (!confirm("Ein anderes Training ist noch offen. Verwerfen und dieses starten?")) return; clearDraft(); }
+    ui.trackId = id; ui.howtoOpen = null; ui.trackSwapsFor = null; go("track"); startSession(); updateSessionStats();
+  },
   "remove-ex": el => {
     const w = DB.workouts.find(x => x.id === Number(el.dataset.wid)); if (!w) return;
     w.exercises = w.exercises.filter(e => e.id !== Number(el.dataset.id)); saveData(); render();
@@ -1373,9 +1448,23 @@ const ACTIONS = {
     const base = parseNum(inp.value || inp.placeholder);
     const val = Math.max(0, Math.round((base + Number(el.dataset.d)) * 10) / 10);
     inp.value = el.dataset.f === "w" ? fmtKg(val) : String(Math.round(val));
-    saveTrackDraft();
+    saveTrackDraft(); updateSessionStats();
+  },
+  "session-start": () => { startSession(); updateSessionStats(); toast("Los geht's! 💪"); },
+  "add-set": el => { const i = Number(el.dataset.idx); saveTrackDraft(); ui.trackExtra = Object.assign({}, ui.trackExtra); ui.trackExtra[i] = (ui.trackExtra[i] || 0) + 1; saveTrackDraft(); render(); },
+  "remove-set": el => { const i = Number(el.dataset.idx); saveTrackDraft(); ui.trackExtra = Object.assign({}, ui.trackExtra); ui.trackExtra[i] = Math.max(0, (ui.trackExtra[i] || 0) - 1); saveTrackDraft(); render(); },
+  "mark-all": el => {
+    startSession();
+    document.querySelectorAll(`[data-ex="${el.dataset.idx}"] [data-key]`).forEach(row => {
+      const k = row.dataset.key, flag = row.querySelector(`[name="d_${k}"]`);
+      if (flag.value === "1") return;
+      flag.value = "1"; row.classList.add("done");
+      for (const f of ["w", "r"]) { const inp = row.querySelector(`[name="${f}_${k}"]`); if (!inp.value.trim()) inp.value = inp.placeholder || "0"; }
+    });
+    saveTrackDraft(); updateSessionStats();
   },
   "set-done": el => {
+    startSession();
     const row = el.closest("[data-key]"), key = row.dataset.key;
     const flag = row.querySelector(`[name="d_${key}"]`);
     const nowDone = flag.value !== "1";
@@ -1391,14 +1480,15 @@ const ACTIONS = {
       else { ACTIONS["rest-stop"](); toast("Alle Sätze erledigt – jetzt speichern! 💪"); }
       if (navigator.vibrate) navigator.vibrate(30);
     }
-    saveTrackDraft();
+    saveTrackDraft(); updateSessionStats();
   },
   "rest-plus": () => { rest.end = Math.max(rest.end, Date.now()) + 15000; clearInterval(rest.timer); $("#restTimer").classList.remove("done"); rest.timer = setInterval(restTick, 250); restTick(); },
   "rest-minus": () => { rest.end -= 15000; restTick(); },
   "rest-stop": () => { clearInterval(rest.timer); rest.end = 0; $("#restTimer").hidden = true; },
-  "discard-draft": () => { if (confirm("Eingaben verwerfen und mit den Werten vom letzten Mal neu starten?")) { clearDraft(); ui.trackSwaps = {}; ui.trackSwapsFor = null; render(); } },
+  "discard-draft": () => { if (confirm("Eingaben verwerfen und mit den Werten vom letzten Mal neu starten?")) { clearDraft(); ui.trackSwaps = {}; ui.trackExtra = {}; ui.trackStart = 0; ui.trackSwapsFor = null; render(); } },
   "ai-setup": () => { ui.aiSetupOpen = true; render(); setTimeout(() => { const d = $("#aiSettings"); if (d) d.scrollIntoView({ behavior: "smooth" }); }, 30); },
   "share-app": () => shareApp(),
+  "dash-day": el => { ui.dashDay = el.dataset.day; render(); },
   "test-alarm": () => { audioInit(); alarm(); showAlarmFlash(); },
   "anim-pause": el => { const a = el.closest(".anim"); const on = a.classList.toggle("paused"); el.textContent = on ? "▶ Weiter" : "⏸ Pause";
     const v = a.querySelector("video"); if (v) { if (on) v.pause(); else v.play().catch(() => {}); } },
@@ -1574,9 +1664,10 @@ const FORMS = {
     const done = r.entries.filter(x => x.reps > 0);
     if (!done.length) { toast("Hake mindestens einen Satz mit ✓ ab (oder trage Wiederholungen ein).", "error"); return; }
     const before = bestByExercise();
+    const durMin = ui.trackStart ? Math.max(1, Math.round((Date.now() - ui.trackStart) / 60000)) : 0;
     DB.logs.push({ id: newId(), workout_day: `${r.w.day} · ${workoutLabel(r.w)}`, performed_on: r.date, notes: r.notes,
-                   sets: done.map(x => Object.assign({ id: newId() }, x)) });
-    if (saveData()) { clearDraft(); ui.trackSwaps = {}; ui.trackSwapsFor = null; ui.swapOpen = null; }
+                   duration_min: durMin || undefined, sets: done.map(x => Object.assign({ id: newId() }, x)) });
+    if (saveData()) { clearDraft(); ui.trackSwaps = {}; ui.trackExtra = {}; ui.trackStart = 0; ui.trackSwapsFor = null; ui.swapOpen = null; }
     const vol = done.reduce((n, x) => n + x.weight * x.reps, 0);
     toast(`Training gespeichert: ${done.length} Sätze · ${fmtNum(vol)} kg Volumen. Stark! 💪`);
     ACTIONS["rest-stop"]();

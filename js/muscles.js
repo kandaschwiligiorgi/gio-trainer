@@ -31,13 +31,13 @@ const MAP_BACK = [
 ];
 const SILHOUETTE_R = "M100 44 L108 44 L110 58 C124 62 140 63 151 67 C163 74 165 92 163 108 C165 124 165 146 163 157 C169 177 171 200 171 220 L173 246 C171 250 159 250 157 246 L158 222 C152 205 146 188 144 172 L141 152 C140 170 138 186 141 200 C147 222 145 258 137 290 C135 302 133 314 133 331 C133 353 127 372 125 381 C131 392 139 399 137 406 L106 406 L109 381 C107 361 105 331 107 301 L104 291 C102 271 102 241 102 219 L100 217 Z";
 
-function muscleMapSvg(view, primary, secondary) {
+function muscleMapSvg(view, primary, secondary, classFor) {
   const parts = view === "front" ? MAP_FRONT : MAP_BACK;
-  const cls = g => g && primary.includes(g) ? "mm-hot" : g && secondary.includes(g) ? "mm-warm" : "mm-off";
+  const cls = classFor || (g => g && primary.includes(g) ? "mm-hot" : g && secondary.includes(g) ? "mm-warm" : "mm-off");
   const half = parts.map(([g, d]) => {
     const c = cls(g);
     const glow = c === "mm-hot" ? `<path d="${d}" class="mm-glow"/>` : "";
-    const fib = c !== "mm-off" ? `<path d="${d}" fill="url(#mmFibers)"/>` : "";
+    const fib = c !== "mm-off" && c !== "mh-0" ? `<path d="${d}" fill="url(#mmFibers)"/>` : "";
     return `${glow}<path d="${d}" class="${c}"><title>${g || "Unterarm"}</title></path>${fib}`;
   }).join("");
   const head = view === "front"
@@ -72,3 +72,9 @@ function bodySvg(parts, primary, secondary) {
   </defs></svg>`;
   document.body.prepend(d.firstElementChild);
 })();
+
+/** Wochen-Heatmap: Sätze pro Muskelgruppe → Farbstufe */
+function muscleHeatSvg(view, counts) {
+  const lvl = g => { const n = (g && counts[g]) || 0; return n === 0 ? "mh-0" : n < 6 ? "mh-1" : n < 10 ? "mh-2" : "mh-3"; };
+  return muscleMapSvg(view, [], [], lvl);
+}

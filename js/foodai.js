@@ -8,7 +8,7 @@ const AI_MODELS = [
 ];
 
 // Adresse von Giorgis KI-Server (Cloudflare Worker) – wird nach der Einrichtung eingetragen
-const GIO_AI_SERVER = "";
+const GIO_AI_SERVER = "https://gio-ki.kandaschwili-giorgi.workers.dev";
 
 function aiSettings() {
   const def = { key: "", model: AI_MODELS[0][0], code: "", server: "" };

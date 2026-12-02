@@ -475,3 +475,32 @@ function howtoHtml(name, primary, secondary, opts = {}) {
     <a class="btn sm" href="${yt}" target="_blank" rel="noopener">▶ Video auf YouTube ansehen</a>
   </div>`;
 }
+
+// ---------------- Kleine Übungsbilder (Thumbnails) ----------------
+const THUMB_CACHE = {};
+function thumbSvg(name) {
+  if (THUMB_CACHE[name]) return THUMB_CACHE[name];
+  const def = ANIMS[name];
+  let out;
+  if (!def) {
+    out = `<svg viewBox="0 0 48 48" class="thumb-svg"><g fill="currentColor"><rect x="6" y="18" width="5" height="12" rx="2"/><rect x="11" y="14" width="6" height="20" rx="2"/>
+      <rect x="17" y="22" width="14" height="4" rx="2"/><rect x="31" y="14" width="6" height="20" rx="2"/><rect x="37" y="18" width="5" height="12" rx="2"/></g></svg>`;
+  } else {
+    const fig = figureSvg(def, poseAt(def, def.isometric ? 0 : 0.85), musclesOf(name));
+    // Ausschnitt einmal messen und merken
+    let vb = "0 -20 240 240";
+    try {
+      const tmp = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      tmp.setAttribute("class", "anim-svg"); tmp.style.cssText = "position:absolute;left:-9999px;width:240px;height:200px";
+      tmp.innerHTML = `<g>${def.eq || ""}${fig}</g>`;
+      document.body.appendChild(tmp);
+      const bb = tmp.firstChild.getBBox(); tmp.remove();
+      const size = Math.max(bb.width, bb.height) * 1.12, cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
+      if (size > 10) vb = `${(cx - size / 2).toFixed(1)} ${(cy - size / 2).toFixed(1)} ${size.toFixed(1)} ${size.toFixed(1)}`;
+    } catch (e) { /* Standard-Ausschnitt */ }
+    out = `<svg viewBox="${vb}" class="anim-svg thumb-svg" aria-hidden="true"><g>${def.eq || ""}</g>${fig}</svg>`;
+  }
+  THUMB_CACHE[name] = out;
+  return out;
+}
+function exThumb(name, big) { return `<div class="thumb${big ? " big" : ""}">${thumbSvg(name)}</div>`; }
