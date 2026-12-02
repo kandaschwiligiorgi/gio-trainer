@@ -236,10 +236,10 @@ table.simple td.num, table.simple th.num { text-align: right; }
 .anim-svg .fig-torso { fill: var(--fig); stroke: var(--fig-edge); stroke-width: 1.5; stroke-linejoin: round; }
 .anim-svg .m-hot, .anim-svg .m-warm, .anim-svg .m-glow { stroke-linecap: round; fill: none; }
 .anim-svg .m-hot { stroke: #f0362b; }
-.anim-svg .m-warm { stroke: #f7967c; }
+.anim-svg .m-warm { stroke: #4a72e0; }
 .anim-svg .m-glow { stroke: #ff3b2f; opacity: .45; filter: url(#figGlow); }
 .anim-svg .m-hot-f { fill: #f0362b; }
-.anim-svg .m-warm-f { fill: #f7967c; }
+.anim-svg .m-warm-f { fill: #4a72e0; }
 .anim-svg .m-glow-f { fill: #ff3b2f; opacity: .45; filter: url(#figGlow); }
 .anim-svg .floor-shadow { fill: var(--fig-edge); opacity: .18; }
 .anim-svg .eq { fill: var(--eq); }
@@ -308,7 +308,7 @@ table.simple td.num, table.simple th.num { text-align: right; }
 .mm-base { fill: var(--mm-base); }
 .mm-skin, .mm-off { fill: url(#mmSkin); stroke: var(--mm-base); stroke-width: .8; }
 .mm-hot { fill: url(#mmHot); stroke: #8f0d10; stroke-width: .8; }
-.mm-warm { fill: url(#mmWarm); stroke: #c45a43; stroke-width: .8; }
+.mm-warm { fill: url(#mmWarm); stroke: #2f55b8; stroke-width: .8; }
 .mm-glow { fill: #ff3b2f; opacity: .55; filter: url(#mmGlow); }
 .atlas figure { background: none; }
 

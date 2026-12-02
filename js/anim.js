@@ -466,7 +466,7 @@ function howtoHtml(name, primary, secondary, opts = {}) {
         <button type="button" class="chip" data-act="anim-slow">🐢 Zeitlupe</button>
         <span class="small">Blass = Endposition</span></div></div>`
       : `<div class="alert info" style="margin:0 0 10px">Für diese Übung gibt es noch keine Animation – schau dir das Video an.</div>`}
-    ${opts.noAtlas ? "" : `<div class="legend"><span><i style="background:#d92727"></i>Hauptmuskel</span><span><i style="background:#f39a9a"></i>Unterstützend</span></div>
+    ${opts.noAtlas ? "" : `<div class="legend"><span><i style="background:#d92727"></i>Hauptmuskel</span><span><i style="background:#3f6fe0"></i>Unterstützend</span></div>
     <div class="atlas atlas-sm"><figure><figcaption>Vorne</figcaption>${bodySvg(FRONT, primary, secondary)}</figure>
       <figure><figcaption>Hinten</figcaption>${bodySvg(BACK, primary, secondary)}</figure></div>
     <p class="small" style="margin:8px 0 0"><b style="color:var(--ink)">Hauptmuskeln:</b> ${esc(primary.join(", ") || "–")} ·

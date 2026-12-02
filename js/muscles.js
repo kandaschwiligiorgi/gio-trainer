@@ -63,7 +63,7 @@ function bodySvg(parts, primary, secondary) {
   d.innerHTML = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
     <linearGradient id="mmSkin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--mm-skin1)"/><stop offset="1" style="stop-color:var(--mm-skin2)"/></linearGradient>
     <linearGradient id="mmHot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b4a"/><stop offset="1" stop-color="#c8161b"/></linearGradient>
-    <linearGradient id="mmWarm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc2a8"/><stop offset="1" stop-color="#f17d62"/></linearGradient>
+    <linearGradient id="mmWarm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa2ff"/><stop offset="1" stop-color="#3f6fe0"/></linearGradient>
     <pattern id="mmFibers" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(70)">
       <line x1="0" y1="0" x2="0" y2="4" stroke="rgba(110,0,0,.28)" stroke-width="1"/></pattern>
     <filter id="mmGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>

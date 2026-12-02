@@ -1145,7 +1145,7 @@ function pageAtlas() {
     const [primary, secondary] = MUSCLE_MAP[a.exercise] || [[], []];
     h += `<label class="field"><span>Übung auswählen</span><select data-change="atlas-ex">${names.map(n => opt(n, n, n === a.exercise)).join("")}</select></label>
       <div class="card"><h3>${esc(a.exercise)}</h3>
-      <div class="legend"><span><i style="background:#d92727"></i>Hauptmuskel</span><span><i style="background:#f39a9a"></i>Unterstützend</span></div>
+      <div class="legend"><span><i style="background:#d92727"></i>Hauptmuskel</span><span><i style="background:#3f6fe0"></i>Unterstützend</span></div>
       <div class="atlas"><figure><figcaption>Vorderansicht</figcaption>${bodySvg(FRONT, primary, secondary)}</figure>
         <figure><figcaption>Rückansicht</figcaption>${bodySvg(BACK, primary, secondary)}</figure></div>
       <p style="margin:12px 0 4px"><b>Hauptmuskeln:</b> ${esc(primary.join(", ") || "–")}</p>
