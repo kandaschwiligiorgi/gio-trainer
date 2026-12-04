@@ -129,11 +129,6 @@ const ANIMS = {
     A: { hip: [120, 105], t: -90, w: [124, 106], a: [122, 183] },
     B: { hip: [92, 112], t: -30, w: [129, 137], a: [122, 183] },
   },
-  "Beinbeuger": {
-    eb: 1, kb: 1, foot: "pad", fd: 90, eq: BENCH(48, 196, 148),
-    A: { hip: [124, 141], t: 180, w: [60, 156], a: [199, 140] },
-    B: { hip: [124, 141], t: 180, w: [60, 156], a: [152, 96] },
-  },
   "Beinstrecker": {
     eb: 1, kb: -1, foot: "pad", eq: SEAT(92, 145, 46) + PAD(100, 140, 96, 84),
     A: { hip: [112, 140], t: -92, w: [112, 147], a: [152, 183] },
@@ -180,7 +175,7 @@ const TIPS = {
   "Liegestütze": ["Körper bildet eine Linie von Kopf bis Fuß, Bauch und Gesäß anspannen.", "Hände etwas breiter als schulterbreit, Ellbogen ca. 45° vom Körper.", "Brust bis knapp über den Boden senken, dann kraftvoll hochdrücken."],
   "Latzug zur Brust": ["Oberschenkel unter den Polstern fixieren, Oberkörper leicht nach hinten.", "Stange zur oberen Brust ziehen, Ellbogen nach unten führen.", "Kontrolliert nach oben lassen, bis die Arme fast gestreckt sind."],
   "Klimmzüge": ["Aus dem toten Hang starten, Schultern aktiv nach unten ziehen.", "Brust Richtung Stange ziehen, bis das Kinn darüber ist.", "Langsam absenken, nicht schwingen."],
-  "Brustgestütztes Rudern": ["Brust fest auf dem Polster, Nacken neutral.", "Ellbogen nah am Körper nach hinten ziehen.", "Oben Schulterblätter kurz zusammendrücken, dann langsam ablassen."],
+  "Brustgestütztes Rudern": ["Brust fest auf dem Polster, Griffe vorne auf Schulterhöhe, Ellbogen leicht gebeugt.", "Arme in einem weiten Bogen nach außen führen, bis sie seitlich auf Schulterhöhe sind.", "Schulterblätter kurz zusammendrücken, dann langsam nach vorne zurück."],
   "Kabelrudern": ["Aufrecht sitzen, Knie leicht gebeugt.", "Griff zum Bauchnabel ziehen, Brust raus.", "Ohne Schwung aus dem Rücken nach vorne lassen."],
   "Reverse Flys": ["Oberkörper nach vorne beugen, Rücken gerade.", "Arme mit leicht gebeugten Ellbogen seitlich anheben.", "Mit der hinteren Schulter arbeiten, nicht mit Schwung."],
   "Rückenstrecker": ["Hüfte liegt knapp vor dem Polster, Hände vor der Brust.", "Mit geradem Rücken nach unten beugen.", "Nur bis zur Linie mit den Beinen hochkommen, nicht überstrecken."],
@@ -195,7 +190,6 @@ const TIPS = {
   "Kniebeugen": ["Füße schulterbreit, Fußspitzen leicht nach außen.", "Hüfte nach hinten und unten, Knie folgen den Fußspitzen.", "Rücken gerade, mindestens bis die Oberschenkel waagrecht sind."],
   "Beinpresse": ["Füße schulterbreit auf der Platte, Rücken fest an der Lehne.", "Knie kontrolliert zur Brust führen.", "Hochdrücken, Knie oben nicht ganz durchstrecken."],
   "Rumänisches Kreuzheben": ["Knie leicht gebeugt, Rücken bleibt gerade.", "Hüfte nach hinten schieben, Stange nah an den Beinen führen.", "Aus der Hüfte aufrichten und das Gesäß anspannen."],
-  "Beinbeuger": ["Knie knapp hinter der Bankkante, Polster über den Fersen.", "Fersen Richtung Gesäß ziehen.", "Langsam ablassen, Hüfte bleibt auf dem Polster."],
   "Beinstrecker": ["Knie auf Höhe des Drehpunkts der Maschine.", "Beine nach vorne strecken, oben kurz halten.", "Kontrolliert zurück, ohne die Gewichte abzulegen."],
   "Wadenheben": ["Fußballen auf der Kante, Fersen frei.", "So hoch wie möglich auf die Zehen drücken.", "Langsam tief absenken für volle Dehnung."],
   "Hip Thrust": ["Oberer Rücken auf der Bank, Füße hüftbreit.", "Hüfte nach oben drücken, bis der Körper eine Linie bildet.", "Oben Gesäß fest anspannen, Kinn zur Brust."],

@@ -1,7 +1,7 @@
 /* GIO-Trainer – Stammdaten (1:1 aus Version 1.0 übernommen) */
 "use strict";
 
-const APP_VERSION = "3.2.1";
+const APP_VERSION = "3.2.4";
 
 const GROUPS = ["Brust", "Rücken", "Schulter", "Bizeps", "Trizeps", "Beine", "Gesäß", "Bauch"];
 
@@ -41,7 +41,6 @@ const BASE_LIBRARY = {
     ["Kniebeugen", 3, "6–10", "Quadrizeps"],
     ["Beinpresse", 3, "10–12", "Quadrizeps"],
     ["Rumänisches Kreuzheben", 3, "8–10", "Beinbeuger/Gesäß"],
-    ["Beinbeuger", 2, "10–15", "Beinbeuger"],
     ["Beinstrecker", 2, "12–15", "Quadrizeps"],
     ["Wadenheben", 3, "12–20", "Waden"],
   ],
@@ -81,7 +80,6 @@ const BASE_MAP = {
   "Kniebeugen": [["Beine", "Gesäß"], ["Bauch"]],
   "Beinpresse": [["Beine"], ["Gesäß"]],
   "Rumänisches Kreuzheben": [["Beine", "Gesäß"], ["Rücken"]],
-  "Beinbeuger": [["Beine"], ["Gesäß"]],
   "Beinstrecker": [["Beine"], []],
   "Wadenheben": [["Beine"], []],
   "Hip Thrust": [["Gesäß"], ["Beine"]],
@@ -148,16 +146,16 @@ const TEMPLATES = [
   { id: "ppl3", name: "Push / Pull / Beine", sub: "3× pro Woche · Fortgeschrittene, Muskelaufbau", days: [
     ["Montag", ["Bankdrücken Langhantel", "Schrägbankdrücken Kurzhanteln", "Schulterdrücken", "Seitheben", "Trizepsdrücken am Kabel", "Overhead-Trizepsstrecken"]],
     ["Mittwoch", ["Klimmzüge", "Brustgestütztes Rudern", "Latzug zur Brust", "Reverse Flys", "Langhantelcurls", "Hammercurls"]],
-    ["Freitag", ["Kniebeugen", "Rumänisches Kreuzheben", "Beinpresse", "Beinbeuger", "Wadenheben", "Hanging Knee Raises"]],
+    ["Freitag", ["Kniebeugen", "Rumänisches Kreuzheben", "Beinpresse", "Beinstrecker", "Wadenheben", "Hanging Knee Raises"]],
   ] },
   { id: "ul4", name: "Ober- / Unterkörper", sub: "4× pro Woche · mehr Volumen pro Muskel", days: [
     ["Montag", ["Bankdrücken Langhantel", "Brustgestütztes Rudern", "Schulterdrücken", "Latzug zur Brust", "Langhantelcurls", "Trizepsdrücken am Kabel"]],
     ["Dienstag", ["Kniebeugen", "Rumänisches Kreuzheben", "Beinstrecker", "Wadenheben", "Plank"]],
     ["Donnerstag", ["Schrägbankdrücken Kurzhanteln", "Klimmzüge", "Seitheben", "Kabelrudern", "Hammercurls", "Overhead-Trizepsstrecken"]],
-    ["Freitag", ["Beinpresse", "Hip Thrust", "Beinbeuger", "Abduktorenmaschine", "Cable Crunches"]],
+    ["Freitag", ["Beinpresse", "Hip Thrust", "Rumänisches Kreuzheben", "Abduktorenmaschine", "Cable Crunches"]],
   ] },
   { id: "beg2", name: "Einsteiger an Geräten", sub: "2× pro Woche · einfach und sicher", days: [
-    ["Dienstag", ["Beinpresse", "Brustpresse", "Latzug zur Brust", "Beinbeuger", "Seitheben", "Plank"]],
+    ["Dienstag", ["Beinpresse", "Brustpresse", "Latzug zur Brust", "Beinstrecker", "Seitheben", "Plank"]],
     ["Donnerstag", ["Beinstrecker", "Kabelrudern", "Schulterdrücken", "Hip Thrust", "Trizepsdrücken am Kabel", "Cable Crunches"]],
   ] },
 ];
@@ -172,7 +170,7 @@ const EQUIP = {
   "Langhantelcurls": "Langhantel", "Schrägbank-Kurzhantelcurls": "Kurzhanteln + Schrägbank", "Hammercurls": "Kurzhanteln",
   "Trizepsdrücken am Kabel": "Kabelzug", "Overhead-Trizepsstrecken": "Kurzhantel", "Enges Bankdrücken": "Langhantel + Bank",
   "Kniebeugen": "Langhantel + Rack", "Beinpresse": "Maschine", "Rumänisches Kreuzheben": "Langhantel",
-  "Beinbeuger": "Maschine", "Beinstrecker": "Maschine", "Wadenheben": "Kurzhanteln / Maschine",
+  "Beinstrecker": "Maschine", "Wadenheben": "Kurzhanteln / Maschine",
   "Hip Thrust": "Langhantel + Bank", "Abduktorenmaschine": "Maschine",
   "Cable Crunches": "Kabelzug", "Hanging Knee Raises": "Klimmzugstange", "Plank": "ohne Gerät",
 };
@@ -199,8 +197,7 @@ const ALTERNATIVES = {
   "Enges Bankdrücken": ["Trizepsdrücken am Kabel", "Overhead-Trizepsstrecken", "Liegestütze"],
   "Kniebeugen": ["Beinpresse", "Beinstrecker", "Hip Thrust"],
   "Beinpresse": ["Kniebeugen", "Beinstrecker", "Hip Thrust"],
-  "Rumänisches Kreuzheben": ["Beinbeuger", "Hip Thrust", "Rückenstrecker"],
-  "Beinbeuger": ["Rumänisches Kreuzheben", "Hip Thrust"],
+  "Rumänisches Kreuzheben": ["Hip Thrust", "Rückenstrecker"],
   "Beinstrecker": ["Beinpresse", "Kniebeugen"],
   "Wadenheben": ["Beinpresse"],
   "Hip Thrust": ["Rumänisches Kreuzheben", "Kniebeugen", "Abduktorenmaschine"],
