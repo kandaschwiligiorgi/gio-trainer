@@ -20,10 +20,10 @@ function healthTargets() {
   const water = parseInt(p.water_target, 10) || (p.weight ? Math.round(p.weight * 35 / 250) * 250 : 2500);
   return { water, steps: parseInt(p.steps_target, 10) || 8000, sleep: parseNum(p.sleep_target) || 8 };
 }
-function fmtSleep(min) {
+function fmtSleep(min, short) {
   if (!min) return "–";
-  const h = Math.floor(min / 60), m = Math.round(min % 60);
-  return `${h} h ${String(m).padStart(2, "0")} min`;
+  const h = Math.floor(min / 60), m = String(Math.round(min % 60)).padStart(2, "0");
+  return short ? tr("{h} h {m}", { h, m }) : tr("{h} h {m} min", { h, m });
 }
 
 // ---------------- Google Health ----------------
@@ -37,7 +37,7 @@ function gRedirectUri() { return location.origin + location.pathname.replace(/in
 
 function gConnect() {
   const s = gSettings();
-  if (!s.clientId) { toast("Bitte zuerst die Client-ID eintragen.", "error"); return; }
+  if (!s.clientId) { toast(tr("Bitte zuerst die Client-ID eintragen."), "error"); return; }
   const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
   storageSet("gio-trainer-gstate", state);
   const q = new URLSearchParams({ client_id: s.clientId, redirect_uri: gRedirectUri(), response_type: "token",
@@ -51,8 +51,8 @@ function gHandleRedirect() {
   const h = new URLSearchParams(location.hash.slice(1));
   history.replaceState(null, "", location.pathname + location.search);
   const expected = storageGet("gio-trainer-gstate"); storageRemove("gio-trainer-gstate");
-  if (h.get("error")) return { error: h.get("error") === "access_denied" ? "Zugriff wurde abgelehnt." : "Google-Anmeldung fehlgeschlagen: " + h.get("error") };
-  if (!expected || h.get("state") !== expected) return { error: "Google-Anmeldung konnte nicht bestätigt werden. Bitte nochmal verbinden." };
+  if (h.get("error")) return { error: h.get("error") === "access_denied" ? tr("Zugriff wurde abgelehnt.") : tr("Google-Anmeldung fehlgeschlagen: {e}", { e: h.get("error") }) };
+  if (!expected || h.get("state") !== expected) return { error: tr("Google-Anmeldung konnte nicht bestätigt werden. Bitte nochmal verbinden.") };
   const s = gSettings();
   s.token = h.get("access_token"); s.exp = Date.now() + (parseInt(h.get("expires_in"), 10) || 3600) * 1000;
   gSave(s);
@@ -66,16 +66,17 @@ async function gFetch(url, opts = {}) {
     res = await fetch(url, Object.assign({}, opts, { headers: Object.assign({ Authorization: "Bearer " + s.token, Accept: "application/json" },
       opts.body ? { "Content-Type": "application/json" } : {}) }));
   } catch (e) {
-    throw new Error("Keine Verbindung zu Google Health (offline oder vom Browser blockiert).");
+    throw new Error(tr("Keine Verbindung zu Google Health (offline oder vom Browser blockiert)."));
   }
   let body = null; try { body = await res.json(); } catch (e) { /* leer */ }
   if (!res.ok) {
     const msg = (body && body.error && (body.error.message || body.error.status)) || "";
     const raw = JSON.stringify(body || {});
-    if (res.status === 401) { s.token = ""; s.exp = 0; gSave(s); throw new Error("Google-Anmeldung abgelaufen – bitte neu verbinden."); }
-    if (/ACCOUNT_NOT_LINKED/.test(raw)) throw new Error("Dein Google-Konto ist noch nicht mit Google Health verknüpft. Öffne die Google-Health-/Fitbit-App und melde dich mit deinem Google-Konto an.");
-    if (res.status === 403) throw new Error("Kein Zugriff (403). Prüfe, ob die Google Health API aktiviert ist und alle Bereiche freigegeben sind." + (msg ? " – " + msg : ""));
-    const e = new Error(`Google Health Fehler ${res.status}${msg ? ": " + msg : ""}`); e.status = res.status; throw e;
+    const stop = text => { const e = new Error(text); e.stop = true; return e; };   // weitere Abfragen sinnlos
+    if (res.status === 401) { s.token = ""; s.exp = 0; gSave(s); throw stop(tr("Google-Anmeldung abgelaufen – bitte neu verbinden.")); }
+    if (/ACCOUNT_NOT_LINKED/.test(raw)) throw stop(tr("Dein Google-Konto ist noch nicht mit Google Health verknüpft. Öffne die Google-Health-/Fitbit-App und melde dich mit deinem Google-Konto an."));
+    if (res.status === 403) throw new Error(tr("Kein Zugriff (403). Prüfe, ob die Google Health API aktiviert ist und alle Bereiche freigegeben sind.") + (msg ? " – " + msg : ""));
+    const e = new Error(tr("Google Health Fehler {s}", { s: res.status }) + (msg ? ": " + msg : "")); e.status = res.status; throw e;
   }
   return body || {};
 }
@@ -162,10 +163,10 @@ async function gSync(days = 7) {
   const to = todayISO(), from = shiftDay(to, -(days - 1));
   const out = { ok: [], errors: [] };
   for (const [label, fn] of [["Schritte", () => gSyncSteps(from, to)], ["Schlaf", () => gSyncSleep(from)], ["Ruhepuls", () => gSyncRhr(from)]]) {
-    try { const n = await fn(); out.ok.push(`${label}: ${n} Tage`); }
+    try { const n = await fn(); out.ok.push(tr("{l}: {n} Tage", { l: tr(label), n })); }
     catch (e) {
-      out.errors.push(`${label}: ${e.message}`);
-      if (/abgelaufen|verknüpft/.test(e.message)) break;
+      out.errors.push(`${tr(label)}: ${e.message}`);
+      if (e.stop) break;
     }
   }
   if (out.ok.length) { const s = gSettings(); s.lastSync = Date.now(); gSave(s); }

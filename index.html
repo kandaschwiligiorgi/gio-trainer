@@ -18,31 +18,33 @@
 </head>
 <body>
 <header class="topbar">
-  <button class="back" id="backBtn" data-act="back" hidden aria-label="Zurück">‹ Zurück</button>
+  <button class="back" id="backBtn" data-act="back" hidden data-ta="Zurück" aria-label="Zurück" data-t="‹ Zurück">‹ Zurück</button>
   <div class="topbar-title" id="pageTitle">GIO-Trainer</div>
 </header>
 
 <main id="main" tabindex="-1"></main>
 
 <div class="rest-timer" id="restTimer" hidden>
-  <button class="rt-btn" data-act="rest-minus" aria-label="15 Sekunden weniger">−15</button>
-  <div class="rt-time"><span class="rt-label">Pause</span><span id="restTime">1:30</span></div>
-  <button class="rt-btn" data-act="rest-plus" aria-label="15 Sekunden mehr">+15</button>
-  <button class="rt-btn rt-stop" data-act="rest-stop" aria-label="Pause beenden">✕</button>
+  <button class="rt-btn" data-act="rest-minus" data-ta="15 Sekunden weniger" aria-label="15 Sekunden weniger">−15</button>
+  <div class="rt-time"><span class="rt-label" data-t="Pause|Satzpause">Pause</span><span id="restTime">1:30</span></div>
+  <button class="rt-btn" data-act="rest-plus" data-ta="15 Sekunden mehr" aria-label="15 Sekunden mehr">+15</button>
+  <button class="rt-btn rt-stop" data-act="rest-stop" data-ta="Pause beenden" aria-label="Pause beenden">✕</button>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <nav class="tabbar" id="tabbar">
-  <button data-act="nav" data-page="dashboard"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Heute</span></button>
-  <button data-act="nav" data-page="plan"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Plan</span></button>
-  <button data-act="nav" data-page="track" class="tab-main"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12"/></svg><span>Training</span></button>
-  <button data-act="nav" data-page="progress"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Fortschritt</span></button>
-  <button data-act="nav" data-page="more"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profil</span></button>
+  <button data-act="nav" data-page="dashboard"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-t="Heute">Heute</span></button>
+  <button data-act="nav" data-page="plan"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span data-t="Plan">Plan</span></button>
+  <button data-act="nav" data-page="track" class="tab-main"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12"/></svg><span data-t="Training">Training</span></button>
+  <button data-act="nav" data-page="progress"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-t="Fortschritt">Fortschritt</span></button>
+  <button data-act="nav" data-page="more"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span data-t="Profil">Profil</span></button>
 </nav>
 
-<noscript><p style="padding:20px">Bitte JavaScript aktivieren, damit der GIO-Trainer funktioniert.</p></noscript>
+<noscript><p style="padding:20px">Bitte JavaScript aktivieren, damit der GIO-Trainer funktioniert. · Please enable JavaScript. · გთხოვთ, ჩართოთ JavaScript.</p></noscript>
 <script src="js/data.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/i18n-texte.js"></script>
 <script src="js/store.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/muscles.js"></script>

@@ -39,7 +39,7 @@ function shrinkImage(file, max = 1024) {
       URL.revokeObjectURL(url);
       resolve({ b64: data.split(",")[1], thumb: t.toDataURL("image/jpeg", 0.7) });
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Das Foto konnte nicht gelesen werden.")); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(tr("Das Foto konnte nicht gelesen werden."))); };
     img.src = url;
   });
 }
@@ -50,11 +50,19 @@ Antworte NUR mit JSON in genau diesem Format, ohne weiteren Text:
 {"name":"kurzer deutscher Name der Mahlzeit","items":[{"name":"Lebensmittel","grams":0,"kcal":0,"protein":0,"carbs":0,"fat":0}],"kcal":0,"protein":0,"carbs":0,"fat":0,"confidence":"hoch|mittel|niedrig","note":"ein kurzer Hinweis auf Deutsch, was unsicher ist"}
 Alle Zahlen sind Schätzwerte für die gesamte sichtbare Portion (Gramm bzw. kcal). Wenn kein Essen zu sehen ist, setze "name" auf "Kein Essen erkannt" und alle Werte auf 0.`;
 
+/** Zusatz für den System-Prompt: Texte in der App-Sprache, feste Kennwörter bleiben */
+function aiLangRule() {
+  if (LANG === "de") return "";
+  return `\nWICHTIG: Schreibe alle Texte für den Nutzer (Namen von Mahlzeit, Produkt und Lebensmitteln, Hinweise, Antworten) auf ${aiLangName()}. ` +
+    `Die festen Kennwörter im JSON ("hoch", "mittel", "niedrig", "abgelesen", "geschätzt", "g", "ml") bleiben genau so.`;
+}
+
 /** Allgemeiner Aufruf der Claude-API direkt vom Gerät */
 async function callClaude(system, content, maxTokens = 800, history) {
   const s = aiSettings();
   const viaServer = !s.key && s.code && s.serverUrl;
-  if (!s.key && !viaServer) throw new Error("KI ist noch nicht eingerichtet: Trag deinen Freundes-Code ein (Mehr → Ernährungstagebuch → KI-Einstellungen).");
+  system += aiLangRule();
+  if (!s.key && !viaServer) throw new Error(tr("KI ist noch nicht eingerichtet: Trag deinen Freundes-Code ein (Mehr → Ernährungstagebuch → KI-Einstellungen)."));
   const payload = JSON.stringify({ model: s.model, max_tokens: maxTokens, system,
     messages: (history || []).concat([{ role: "user", content }]) });
   let res;
@@ -68,19 +76,19 @@ async function callClaude(system, content, maxTokens = 800, history) {
           body: payload,
         });
   } catch (e) {
-    throw new Error(viaServer ? "Keine Verbindung zum GIO-KI-Server. Bist du online?" : "Keine Verbindung zum KI-Dienst. Bist du online?");
+    throw new Error(viaServer ? tr("Keine Verbindung zum GIO-KI-Server. Bist du online?") : tr("Keine Verbindung zum KI-Dienst. Bist du online?"));
   }
   let body = null;
   try { body = await res.json(); } catch (e) { /* leer */ }
   const msg = (body && body.error && body.error.message) || "";
   if (!res.ok) {
     if (body && body.error && body.error.type === "gio_server") throw new Error(msg);
-    if (res.status === 401) throw new Error(viaServer ? "Freundes-Code ungültig." : "API-Schlüssel ungültig. Bitte prüfen.");
-    if (res.status === 429) throw new Error("Zu viele Anfragen – bitte kurz warten.");
-    if (/credit|balance/i.test(msg)) throw new Error(viaServer ? "Das KI-Guthaben ist gerade aufgebraucht. Sag Giorgi Bescheid." : "Kein Guthaben mehr im Anthropic-Konto. Bitte aufladen.");
-    if (res.status === 404 || /model/i.test(msg)) throw new Error("Das gewählte KI-Modell ist nicht verfügbar. Wähle in den KI-Einstellungen ein anderes.");
-    if (res.status >= 500 || res.status === 529) throw new Error("Der KI-Dienst ist gerade überlastet. Bitte gleich nochmal versuchen.");
-    throw new Error(`Fehler vom KI-Dienst (${res.status})${msg ? ": " + msg : ""}`);
+    if (res.status === 401) throw new Error(viaServer ? tr("Freundes-Code ungültig.") : tr("API-Schlüssel ungültig. Bitte prüfen."));
+    if (res.status === 429) throw new Error(tr("Zu viele Anfragen – bitte kurz warten."));
+    if (/credit|balance/i.test(msg)) throw new Error(viaServer ? tr("Das KI-Guthaben ist gerade aufgebraucht. Sag Giorgi Bescheid.") : tr("Kein Guthaben mehr im Anthropic-Konto. Bitte aufladen."));
+    if (res.status === 404 || /model/i.test(msg)) throw new Error(tr("Das gewählte KI-Modell ist nicht verfügbar. Wähle in den KI-Einstellungen ein anderes."));
+    if (res.status >= 500 || res.status === 529) throw new Error(tr("Der KI-Dienst ist gerade überlastet. Bitte gleich nochmal versuchen."));
+    throw new Error(tr("Fehler vom KI-Dienst ({s})", { s: res.status }) + (msg ? ": " + msg : ""));
   }
   const rem = res.headers.get("x-gio-remaining");
   if (viaServer && rem !== null && rem !== "") { const r = parseInt(rem, 10); ui.aiRemaining = r; }
@@ -89,8 +97,8 @@ async function callClaude(system, content, maxTokens = 800, history) {
 
 function parseJsonAnswer(text) {
   const m = String(text).match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("Die KI-Antwort war unverständlich. Bitte nochmal versuchen.");
-  try { return JSON.parse(m[0]); } catch (e) { throw new Error("Die KI-Antwort war unverständlich. Bitte nochmal versuchen."); }
+  if (!m) throw new Error(tr("Die KI-Antwort war unverständlich. Bitte nochmal versuchen."));
+  try { return JSON.parse(m[0]); } catch (e) { throw new Error(tr("Die KI-Antwort war unverständlich. Bitte nochmal versuchen.")); }
 }
 const aiNum = v => Math.max(0, Math.round(parseNum(v) * 10) / 10);
 
@@ -104,7 +112,7 @@ async function analyzeMeal(b64, hint) {
     protein: aiNum(i.protein), carbs: aiNum(i.carbs), fat: aiNum(i.fat) })) : [];
   const sum = k => r.items.reduce((n, i) => n + i[k], 0);
   for (const k of ["kcal", "protein", "carbs", "fat"]) r[k] = aiNum(r[k]) || Math.round(sum(k) * 10) / 10;
-  r.name = String(r.name || "Mahlzeit").slice(0, 80);
+  r.name = String(r.name || tr("Mahlzeit")).slice(0, 80);
   return r;
 }
 
@@ -121,7 +129,7 @@ async function analyzeLabel(b64, hint) {
   ], 600);
   const r = parseJsonAnswer(text);
   const p = r.per100 || {};
-  return { name: String(r.name || "Produkt").slice(0, 80), unit: r.unit === "ml" ? "ml" : "g",
+  return { name: String(r.name || tr("Produkt")).slice(0, 80), unit: r.unit === "ml" ? "ml" : "g",
     per100: { kcal: aiNum(p.kcal), protein: aiNum(p.protein), carbs: aiNum(p.carbs), fat: aiNum(p.fat) },
     package: aiNum(r.package), portion: aiNum(r.portion), source: r.source === "geschätzt" ? "geschätzt" : "abgelesen",
     note: String(r.note || "") };
@@ -129,7 +137,7 @@ async function analyzeLabel(b64, hint) {
 
 // ---------------- KI-Coach ----------------
 const COACH_KEY = "gio-trainer-coach";
-const COACH_PROMPT = `Du bist „GIO“, ein erfahrener, motivierender Personal Trainer und Ernährungscoach. Du sprichst Deutsch, duzt den Nutzer, bist direkt und konkret.
+const COACH_PROMPT = `Du bist „GIO“, ein erfahrener, motivierender Personal Trainer und Ernährungscoach. Du sprichst den Nutzer persönlich an (auf Deutsch: duzen), bist direkt und konkret.
 Du bekommst die echten Daten des Nutzers aus seiner Fitness-App (Profil, Wochenplan, Trainings mit Sätzen, Rekorde, Ernährung, Wasser, Schlaf, Schritte, Ruhepuls).
 Regeln:
 - Beziehe dich auf konkrete Zahlen aus den Daten (Übungen, Gewichte, Daten, kcal).

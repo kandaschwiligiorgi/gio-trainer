@@ -38,7 +38,7 @@ function muscleMapSvg(view, primary, secondary, classFor) {
     const c = cls(g);
     const glow = c === "mm-hot" ? `<path d="${d}" class="mm-glow"/>` : "";
     const fib = c !== "mm-off" && c !== "mh-0" ? `<path d="${d}" fill="url(#mmFibers)"/>` : "";
-    return `${glow}<path d="${d}" class="${c}"><title>${g || "Unterarm"}</title></path>${fib}`;
+    return `${glow}<path d="${d}" class="${c}"><title>${tn(g || "Unterarm")}</title></path>${fib}`;
   }).join("");
   const head = view === "front"
     ? '<ellipse cx="100" cy="27" rx="15" ry="19" class="mm-skin"/><path d="M92 40 C95 47 105 47 108 40 L108 50 L92 50 Z" class="mm-skin"/>'

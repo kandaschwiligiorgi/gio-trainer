@@ -11,7 +11,7 @@ function lineChart(id, series, opts = {}) {
   const W = opts.width || 340, H = opts.height || 200;
   const m = { l: 40, r: 12, t: 12, b: 26 };
   const xs = uniq(series.flatMap(s => s.points.map(p => p.x))).sort();
-  if (!xs.length) return '<div class="small">Noch keine Daten.</div>';
+  if (!xs.length) return `<div class="small">${tr("Noch keine Daten.")}</div>`;
   const t = x => new Date(x + "T12:00:00").getTime();
   const tMin = t(xs[0]), tMax = t(xs[xs.length - 1]);
   const ys = series.flatMap(s => s.points.map(p => p.y));
@@ -53,7 +53,7 @@ function lineChart(id, series, opts = {}) {
         `<span><i class="${s.dash ? "dash" : ""}" style="background:${s.color}"></i>${esc(s.name)}</span>`).join("") + "</div>"
     : "";
   return `${legend}<div class="chart" data-chart="${id}">
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || "Diagramm")}">${g}${marks}
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || tr("Diagramm"))}">${g}${marks}
       <line class="cross" data-cross x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" visibility="hidden"/>
       <g data-dots></g>
       <rect x="${m.l}" y="0" width="${pw}" height="${H}" fill="transparent" data-hit/></svg>

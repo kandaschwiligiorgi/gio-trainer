@@ -1,7 +1,7 @@
 /* GIO-Trainer – Stammdaten (1:1 aus Version 1.0 übernommen) */
 "use strict";
 
-const APP_VERSION = "3.2.5";
+const APP_VERSION = "3.3.0";
 
 const GROUPS = ["Brust", "Rücken", "Schulter", "Bizeps", "Trizeps", "Beine", "Gesäß", "Bauch"];
 
@@ -98,6 +98,12 @@ const ALIASES = [
   ["beine", "Beine"], ["bein", "Beine"], ["legs", "Beine"], ["unterkörper", "Beine"],
   ["gesäß", "Gesäß"], ["gesaess", "Gesäß"], ["gesass", "Gesäß"], ["po", "Gesäß"], ["glutes", "Gesäß"],
   ["bauch", "Bauch"], ["abs", "Bauch"], ["core", "Bauch"],
+  ["arms", "Bizeps"], ["leg", "Beine"], ["glute", "Gesäß"], ["butt", "Gesäß"], ["abdominals", "Bauch"],
+  // Georgisch
+  ["მკერდი", "Brust"], ["ზურგი", "Rücken"], ["მხრები", "Schulter"], ["მხარი", "Schulter"],
+  ["ბიცეფსი", "Bizeps"], ["ხელები", "Bizeps"], ["ტრიცეფსი", "Trizeps"],
+  ["ფეხები", "Beine"], ["ფეხი", "Beine"], ["დუნდულები", "Gesäß"], ["დუნდული", "Gesäß"],
+  ["მუცელი", "Bauch"], ["პრესი", "Bauch"],
 ];
 
 const DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];

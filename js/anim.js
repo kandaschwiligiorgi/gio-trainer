@@ -361,13 +361,13 @@ function animSvg(name) {
   const def = ANIMS[name];
   if (!def) return "";
   const floor = def.noFloor ? "" : `<line x1="0" y1="${FLOOR + 1}" x2="240" y2="${FLOOR + 1}" class="floor"/>`;
-  return `<svg viewBox="0 0 240 200" class="anim-svg" role="img" aria-label="Animation: ${esc(name)}">
+  return `<svg viewBox="0 0 240 200" class="anim-svg" role="img" aria-label="${tr("Animation: {n}", { n: esc(tn(name)) })}">
     <rect width="240" height="200" fill="url(#animBg)"/>
     ${def.noFloor ? "" : `<ellipse cx="120" cy="${FLOOR + 2}" rx="70" ry="5" class="floor-shadow"/>`}
     ${floor}<g class="anim-eq">${def.eq || ""}</g>
     <g class="ghost">${def.isometric ? "" : figureSvg(def, poseAt(def, 1), null)}</g>
     <g data-fig>${figureSvg(def, poseAt(def, 0), musclesOf(name))}</g>
-    <g class="phase-tag"><rect x="6" y="6" rx="9" width="118" height="20" class="pt-bg"/><text x="14" y="20" data-phase>${def.isometric ? "Position halten · ruhig atmen" : ""}</text></g></svg>`;
+    <g class="phase-tag"><rect x="6" y="6" rx="9" width="118" height="20" class="pt-bg"/><text x="14" y="20" data-phase>${def.isometric ? tr("Position halten · ruhig atmen") : ""}</text></g></svg>`;
 }
 
 function musclesOf(name) {
@@ -384,16 +384,16 @@ const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matche
 
 /** Liefert {k, label}: k = 0..1 zwischen Pose A und B */
 function phase(ms, def) {
-  if (def.isometric) return { k: (Math.sin(ms / 900) + 1) / 2, label: "Position halten · ruhig atmen" };
+  if (def.isometric) return { k: (Math.sin(ms / 900) + 1) / 2, label: tr("Position halten · ruhig atmen") };
   // ecc = Bewegung A→B ist die Absenkphase (z. B. Kniebeuge runter)
   const first = def.ecc ? ECC : CONC, second = def.ecc ? CONC : ECC;
   const total = first + HOLD_TOP + second + HOLD_BOTTOM;
   let t = ms % total;
-  const up = "Kraftphase · ausatmen", down = "Langsam zurück · einatmen";
+  const up = tr("Kraftphase · ausatmen"), down = tr("Langsam zurück · einatmen");
   if (t < first) return { k: ease(t / first), label: def.ecc ? down : up };
-  t -= first; if (t < HOLD_TOP) return { k: 1, label: def.ecc ? "Kurz halten" : "Kurz halten · anspannen" };
+  t -= first; if (t < HOLD_TOP) return { k: 1, label: def.ecc ? tr("Kurz halten") : tr("Kurz halten · anspannen") };
   t -= HOLD_TOP; if (t < second) return { k: 1 - ease(t / second), label: def.ecc ? up : down };
-  return { k: 0, label: "Bereit" };
+  return { k: 0, label: tr("Bereit") };
 }
 
 function startAnim(el) {
@@ -452,21 +452,23 @@ function bindExerciseVideos(root) {
 
 /** Komplette Anleitung: Animation, Muskeln, Tipps, Video-Link */
 function howtoHtml(name, primary, secondary, opts = {}) {
-  const tips = TIPS[name];
-  const yt = "https://www.youtube.com/results?search_query=" + encodeURIComponent(name + " richtige Ausführung");
+  const tips = (LANG !== "de" && TIPS_I18N[LANG] && TIPS_I18N[LANG][name]) || TIPS[name];
+  const q = LANG === "de" ? name + " richtige Ausführung" : (TERMS[name] ? TERMS[name][0] : name) + " proper form";
+  const yt = "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
+  const groups = arr => esc(arr.map(g => tn(g)).join(", ") || "–");
   return `<div class="howto">
     ${ANIMS[name] ? `<div class="anim" data-anim="${esc(name)}"><video data-exvideo muted loop playsinline preload="metadata" class="ex-video"><source src="videos/${exerciseSlug(name)}.mp4?v=${APP_VERSION}" type="video/mp4"></video>${animSvg(name)}
-        <div class="anim-ctl"><button type="button" class="chip" data-act="anim-pause">⏸ Pause</button>
-        <button type="button" class="chip" data-act="anim-slow">🐢 Zeitlupe</button>
-        <span class="small">Blass = Endposition</span></div></div>`
-      : `<div class="alert info" style="margin:0 0 10px">Für diese Übung gibt es noch keine Animation – schau dir das Video an.</div>`}
-    ${opts.noAtlas ? "" : `<div class="legend"><span><i style="background:#d92727"></i>Hauptmuskel</span><span><i style="background:#3f6fe0"></i>Unterstützend</span></div>
-    <div class="atlas atlas-sm"><figure><figcaption>Vorne</figcaption>${bodySvg(FRONT, primary, secondary)}</figure>
-      <figure><figcaption>Hinten</figcaption>${bodySvg(BACK, primary, secondary)}</figure></div>
-    <p class="small" style="margin:8px 0 0"><b style="color:var(--ink)">Hauptmuskeln:</b> ${esc(primary.join(", ") || "–")} ·
-      <b style="color:var(--ink)">Unterstützend:</b> ${esc(secondary.join(", ") || "–")}</p>`}
-    ${tips ? `<ol class="tips">${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : ""}
-    <a class="btn sm" href="${yt}" target="_blank" rel="noopener">▶ Video auf YouTube ansehen</a>
+        <div class="anim-ctl"><button type="button" class="chip" data-act="anim-pause">⏸ ${tr("Pause")}</button>
+        <button type="button" class="chip" data-act="anim-slow">🐢 ${tr("Zeitlupe")}</button>
+        <span class="small">${tr("Blass = Endposition")}</span></div></div>`
+      : `<div class="alert info" style="margin:0 0 10px">${tr("Für diese Übung gibt es noch keine Animation – schau dir das Video an.")}</div>`}
+    ${opts.noAtlas ? "" : `<div class="legend"><span><i style="background:#d92727"></i>${tr("Hauptmuskel")}</span><span><i style="background:#3f6fe0"></i>${tr("Unterstützend")}</span></div>
+    <div class="atlas atlas-sm"><figure><figcaption>${tr("Vorne")}</figcaption>${bodySvg(FRONT, primary, secondary)}</figure>
+      <figure><figcaption>${tr("Hinten")}</figcaption>${bodySvg(BACK, primary, secondary)}</figure></div>
+    <p class="small" style="margin:8px 0 0"><b style="color:var(--ink)">${tr("Hauptmuskeln:")}</b> ${groups(primary)} ·
+      <b style="color:var(--ink)">${tr("Unterstützend:")}</b> ${groups(secondary)}</p>`}
+    ${tips ? `<ol class="tips">${tips.map(x => `<li>${esc(x)}</li>`).join("")}</ol>` : ""}
+    <a class="btn sm" href="${yt}" target="_blank" rel="noopener">▶ ${tr("Video auf YouTube ansehen")}</a>
   </div>`;
 }
 

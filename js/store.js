@@ -64,7 +64,7 @@ let DB = loadData();
 
 function saveData() {
   const ok = storageSet(STORE_KEY, JSON.stringify(DB));
-  if (!ok) toast("Achtung: Speichern auf dem iPhone fehlgeschlagen – bitte Backup erstellen.", "error");
+  if (!ok) toast(tr("Achtung: Speichern auf dem iPhone fehlgeschlagen – bitte Backup erstellen."), "error");
   return ok;
 }
 function newId() { return DB.nextId++; }
@@ -83,11 +83,15 @@ function fmtDate(iso) {
 function weekdayIndex(d = new Date()) { return (d.getDay() + 6) % 7; } // Mo=0
 function todayName() { return DAYS[weekdayIndex()]; }
 function fmtNum(x, digits = 0) {
-  return Number(x || 0).toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return Number(x || 0).toLocaleString(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+/** Zahl für Eingabefelder: ohne Tausenderpunkt, damit parseNum sie wieder richtig liest */
+function fmtIn(x, digits = 0) {
+  return Number(x || 0).toLocaleString(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
 }
 function fmtKg(x) {
   const n = Number(x || 0);
-  return n.toLocaleString("de-DE", { maximumFractionDigits: 2 });
+  return n.toLocaleString(LOCALE, { maximumFractionDigits: 2, useGrouping: false });
 }
 function parseNum(v) {
   if (v === null || v === undefined) return 0;
@@ -264,13 +268,14 @@ function trainingCSV() {
     const s = v === null || v === undefined ? "" : String(v);
     return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
-  const lines = [["Datum", "Training", "Notizen", "Übung", "Satz", "Gewicht kg", "Wiederholungen"].join(";")];
+  const lines = [["Datum", "Training", "Notizen", "Übung", "Satz", "Gewicht kg", "Wiederholungen"].map(h => tr(h)).join(";")];
+  const dec = LANG === "en" ? "." : ",";
   for (const l of sortedLogsDesc()) {
     const sets = l.sets.slice().sort((a, b) => a.set_no - b.set_no);
-    if (!sets.length) lines.push([l.performed_on, l.workout_day, l.notes, "", "", "", ""].map(esc).join(";"));
+    if (!sets.length) lines.push([l.performed_on, tnLabel(l.workout_day), l.notes, "", "", "", ""].map(esc).join(";"));
     for (const s of sets)
-      lines.push([l.performed_on, l.workout_day, l.notes, s.exercise, s.set_no,
-                  String(s.weight).replace(".", ","), s.reps].map(esc).join(";"));
+      lines.push([l.performed_on, tnLabel(l.workout_day), l.notes, tn(s.exercise), s.set_no,
+                  String(s.weight).replace(".", dec), s.reps].map(esc).join(";"));
   }
   return "﻿" + lines.join("\r\n");
 }
