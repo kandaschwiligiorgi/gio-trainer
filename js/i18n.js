@@ -113,7 +113,7 @@ const TERMS = {
   "Enges Bankdrücken": ["Close-Grip Bench Press", "შტანგის აწევა წოლით ვიწრო ჭიდით"],
   "Kniebeugen": ["Barbell Squats", "ჩაჯდომები შტანგით"],
   "Beinpresse": ["Leg Press", "ფეხის პრესი"],
-  "Rumänisches Kreuzheben": ["Romanian Deadlift", "რუმინული სტანოვაია"],
+  "Rumänisches Kreuzheben": ["Romanian Deadlift", "რუმინული დედლიფტი"],
   "Beinstrecker": ["Leg Extension", "ფეხების გაშლა ტრენაჟორზე"],
   "Wadenheben": ["Calf Raises", "ფეხის თითებზე აწევა"],
   "Hip Thrust": ["Hip Thrust", "მენჯის აწევა (ჰიპ-თრასტი)"],

@@ -110,7 +110,8 @@ function pageDashboard() {
   const selW = workouts.find(w => w.day === ui.dashDay);
   const streak = weekStreak();
 
-  let h = `<div class="greet"><div><div class="kicker">${tn(DAYS[weekdayIndex(now)])}, ${fmtDate(todayISO()).slice(0, 6)}</div>
+  let h = `<div class="lang-top"><span aria-hidden="true">🌐</span>${langPickerHtml()}</div>
+    <div class="greet"><div><div class="kicker">${tn(DAYS[weekdayIndex(now)])}, ${fmtDate(todayISO()).slice(0, 6)}</div>
       <div class="greet-title">${p.name ? tr("Hallo, {n}", { n: esc(p.name) }) : tr("Los geht's")}</div></div>
       <div class="streak-chip" title="${tr("Wochen in Folge")}">🔥 ${streak}</div></div>`;
 
@@ -343,7 +344,7 @@ function pageTrack() {
       </div>` : ""}
       ${prog.tip ? `<div class="prog-tip">💡 ${esc(prog.tip)}</div>` : ""}
       <details class="fold howto-fold" data-howto="${esc(e.name)}"${ui.howtoOpen.has(e.name) ? " open" : ""}>
-        <summary>${tr("So geht's & Muskeln")}</summary>${howtoHtml(e.name, prim, sec)}</details>
+        <summary>${tr("So geht's")}</summary>${howtoHtml(e.name, prim, sec)}</details>
       <div class="set-head"><span>${tr("Satz")}</span><span>kg</span><span>${tr("Wdh.")}</span><span></span></div>`;
     for (let sn = 1; sn <= n; sn++) {
       const key = `${idx}_${sn}`;

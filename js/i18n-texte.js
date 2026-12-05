@@ -141,7 +141,6 @@ const I18N = {
   "ORIGINAL": ["ORIGINAL", "ორიგინალი"],
   "Wdh.": ["reps", "გამ."],
   "Keine passende Alternative in der Bibliothek.": ["No suitable alternative in the library.", "ბიბლიოთეკაში შესაფერისი ალტერნატივა არ არის."],
-  "So geht's & Muskeln": ["How to & muscles", "შესრულება და კუნთები"],
   "weniger Gewicht": ["less weight", "ნაკლები წონა"],
   "Satz {n} kg": ["Set {n} kg", "სეტი {n} kg"],
   "mehr Gewicht": ["more weight", "მეტი წონა"],
@@ -509,6 +508,7 @@ const I18N = {
   "Pause|Satzpause": ["Rest", "დასვენება"],
   "15 Sekunden mehr": ["15 seconds more", "15 წამით მეტი"],
   "Pause beenden": ["End rest", "დასვენების დასრულება"],
+  "Home": ["Home", "მთავარი"],
   "Plan": ["Plan", "გეგმა"],
   "Profil": ["Profile", "პროფილი"],
 };

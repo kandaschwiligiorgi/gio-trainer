@@ -1,5 +1,5 @@
-/* GIO-Trainer Service Worker: macht die App offline nutzbar */
-const CACHE = "gio-trainer-v3.3.0";
+﻿/* GIO-Trainer Service Worker: macht die App offline nutzbar */
+const CACHE = "gio-trainer-v3.3.2";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/data.js", "js/i18n.js", "js/i18n-texte.js", "js/store.js", "js/charts.js", "js/muscles.js", "js/anim.js", "js/foodai.js", "js/health.js", "js/app.js",
