@@ -251,13 +251,17 @@ function mClass(g, M) {
   if (!M) return null;
   return M.primary.includes(g) ? "hot" : M.secondary.includes(g) ? "warm" : null;
 }
+const MUSKEL_DICKE = 1.35;   // Muskel-Markierungen passend zur kräftigeren Figur
 function seg(p, q, f0, f1, n, off, w, c) {
+  w = +(w * MUSKEL_DICKE).toFixed(1);
+  n = [n[0] * MUSKEL_DICKE, n[1] * MUSKEL_DICKE];
   const a = add(add(p, [(q[0] - p[0]) * f0, (q[1] - p[1]) * f0]), n);
   const b = add(add(p, [(q[0] - p[0]) * f1, (q[1] - p[1]) * f1]), n);
   const pts = `x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}"`;
   return (c === "hot" ? `<line ${pts} class="m-glow" stroke-width="${w + 6}"/>` : "") + `<line ${pts} class="m-${c}" stroke-width="${w}"/>`;
 }
 function blob(p, r, c) {
+  r = +(r * MUSKEL_DICKE).toFixed(1);
   return (c === "hot" ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r + 3}" class="m-glow-f"/>` : "") +
     `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r}" class="m-${c}-f"/>`;
 }
@@ -305,7 +309,7 @@ function figureSvg(def, P, M) {
     const cx = P.hip[0], hipY = P.hip[1], shY = hipY - SEG.torso;
     const mir = q => [2 * cx - q[0], q[1]];
     const sides = [1, -1].map(s => {
-      const sh = [cx + 17 * s, shY + 2], hp = [cx + 9 * s, hipY];
+      const sh = [cx + 20 * s, shY + 2], hp = [cx + 10 * s, hipY];
       const w = s === 1 ? P.w : mir(P.w), a = s === 1 ? P.a : mir(P.a);
       const [el, wr] = ik(sh, w, SEG.ua, SEG.fa, def.eb * s);
       const [kn, an] = ik(hp, a, SEG.th, SEG.sh, def.kb * s);
@@ -321,7 +325,7 @@ function figureSvg(def, P, M) {
       if (def.foot === "pad") front += `<circle cx="${q.an[0]}" cy="${q.an[1] - 6}" r="6" class="eq-plate"/>`;
       front += holdSvg(def.hold, q.wr);
     }
-    body = `<polygon points="${cx - 17},${shY + 2} ${cx + 17},${shY + 2} ${cx + 9},${hipY} ${cx - 9},${hipY}" class="fig-torso"/>` + body;
+    body = `<polygon points="${cx - 20},${shY + 2} ${cx + 20},${shY + 2} ${cx + 10},${hipY} ${cx - 10},${hipY}" class="fig-torso"/>` + body;
     body += `<line x1="${cx}" y1="${shY}" x2="${cx}" y2="${shY - 6}" class="fig"/><circle cx="${cx}" cy="${shY - SEG.neck}" r="${SEG.head}" class="fig-head"/>`;
     return back + body + muscleOverlayFront(M, cx, shY, hipY, sides) + front;
   }

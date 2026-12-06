@@ -227,11 +227,11 @@ table.simple td.num, table.simple th.num { text-align: right; }
 .anim { background: var(--anim-bg); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; overflow: hidden; }
 .anim-svg { display: block; width: 100%; height: auto; max-height: 260px; }
 .anim-svg .fig, .anim-svg .fig-far, .anim-svg .fig-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.anim-svg .fig-line { stroke: var(--fig-edge); stroke-width: 10.5; }
-.anim-svg .fig { stroke: var(--fig); stroke-width: 7.5; }
-.anim-svg .fig-thick-line { stroke-width: 16; }
-.anim-svg .fig-thick { stroke-width: 13; }
-.anim-svg .fig-far { stroke: var(--fig-far); stroke-width: 8; }
+.anim-svg .fig-line { stroke: var(--fig-edge); stroke-width: 13.5; }
+.anim-svg .fig { stroke: var(--fig); stroke-width: 10.5; }
+.anim-svg .fig-thick-line { stroke-width: 22; }
+.anim-svg .fig-thick { stroke-width: 19; }
+.anim-svg .fig-far { stroke: var(--fig-far); stroke-width: 10.5; }
 .anim-svg .fig-head { fill: var(--fig); stroke: var(--fig-edge); stroke-width: 1.5; }
 .anim-svg .fig-torso { fill: var(--fig); stroke: var(--fig-edge); stroke-width: 1.5; stroke-linejoin: round; }
 .anim-svg .m-hot, .anim-svg .m-warm, .anim-svg .m-glow { stroke-linecap: round; fill: none; }
@@ -501,7 +501,7 @@ main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
   --fig: #f9fbfb; --fig-edge: #59636a; --fig-far: #c3cace; --eq: #8b9590; --eq-dark: #2f3539; --anim-bg: #eef1f3; color: #2f3539; }
 .thumb.big { width: 64px; height: 64px; border-radius: 16px; }
 .thumb-svg { width: 100%; height: 100%; }
-.thumb .anim-svg .fig-line { stroke-width: 12; }
+.thumb .anim-svg .fig-line { stroke-width: 15; }
 .start-btn { width: 100%; min-height: 54px; border-radius: 99px; background: var(--lime); border: 0; color: var(--lime-ink); font-size: 17px; font-weight: 900;
   letter-spacing: .6px; text-transform: uppercase; box-shadow: 0 8px 24px rgba(76,199,44,.28); }
 .start-btn:active { transform: scale(.99); }
