@@ -1,4 +1,4 @@
-/* GIO-Trainer – Mahlzeit per Foto erkennen (Claude-API, direkt vom iPhone) */
+﻿/* GIO-Trainer – Mahlzeit per Foto erkennen (Claude-API, direkt vom iPhone) */
 "use strict";
 
 const AI_KEY = "gio-trainer-ai";          // bleibt nur auf diesem Gerät, nicht im Backup
@@ -48,7 +48,7 @@ const AI_PROMPT = `Du bist Ernährungsexperte. Schätze die Nährwerte der Mahlz
 Schätze die Portionsgröße anhand von Teller, Besteck und Verpackung. Berücksichtige versteckte Fette (Öl, Butter, Soßen).
 Antworte NUR mit JSON in genau diesem Format, ohne weiteren Text:
 {"name":"kurzer deutscher Name der Mahlzeit","items":[{"name":"Lebensmittel","grams":0,"kcal":0,"protein":0,"carbs":0,"fat":0}],"kcal":0,"protein":0,"carbs":0,"fat":0,"confidence":"hoch|mittel|niedrig","note":"ein kurzer Hinweis auf Deutsch, was unsicher ist"}
-Alle Zahlen sind Schätzwerte für die gesamte sichtbare Portion (Gramm bzw. kcal). Wenn kein Essen zu sehen ist, setze "name" auf "Kein Essen erkannt" und alle Werte auf 0.`;
+Alle Zahlen sind Schätzwerte für die gesamte sichtbare Portion (Gramm bzw. kcal). Wenn Essen auch nur teilweise sichtbar ist, benenne die wahrscheinlichsten Lebensmittel und schätze die Werte vorsichtig; gib nicht "Kein Essen erkannt" zurück, nur weil Gericht oder Zutaten unklar sind. Nutze "Kein Essen erkannt" ausschließlich, wenn eindeutig überhaupt kein Lebensmittel im Bild zu sehen ist.`;
 
 /** Zusatz für den System-Prompt: Texte in der App-Sprache, feste Kennwörter bleiben */
 function aiLangRule() {
@@ -103,11 +103,16 @@ function parseJsonAnswer(text) {
 const aiNum = v => Math.max(0, Math.round(parseNum(v) * 10) / 10);
 
 async function analyzeMeal(b64, hint) {
-  const text = await callClaude(AI_PROMPT, [
+  const content = [
     { type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } },
-    { type: "text", text: hint ? `Zusatzinfo vom Nutzer: ${hint}` : "Was ist das und welche Nährwerte hat es?" },
-  ]);
-  const r = parseJsonAnswer(text);
+    { type: "text", text: hint ? `Zusatzinfo vom Nutzer: ${hint}` : "Bitte erkenne alle sichtbaren Speisen und schätze die Nährwerte." },
+  ];
+  let r = parseJsonAnswer(await callClaude(AI_PROMPT, content));
+  const looksUnrecognized = /kein essen erkannt|kein lebensmittel|nicht erkannt/i.test(String(r.name || "")) || !Array.isArray(r.items) || r.items.length === 0;
+  if (looksUnrecognized) {
+    const retryPrompt = AI_PROMPT + "\nPrüfe das Foto ein zweites Mal besonders sorgfältig. Wenn ein Teller, eine Schüssel, Lebensmittel oder eine Mahlzeit sichtbar ist, nenne die wahrscheinlichste Speise auch bei Unsicherheit und schätze die Bestandteile. Nur ein eindeutig essensfreies Bild darf als kein Essen erkannt werden.";
+    r = parseJsonAnswer(await callClaude(retryPrompt, content));
+  }
   r.items = Array.isArray(r.items) ? r.items.map(i => ({ name: String(i.name || ""), grams: aiNum(i.grams), kcal: aiNum(i.kcal),
     protein: aiNum(i.protein), carbs: aiNum(i.carbs), fat: aiNum(i.fat) })) : [];
   const sum = k => r.items.reduce((n, i) => n + i[k], 0);
