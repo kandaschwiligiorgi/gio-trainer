@@ -96,9 +96,35 @@ async function callClaude(system, content, maxTokens = 800, history) {
 }
 
 function parseJsonAnswer(text) {
-  const m = String(text).match(/\{[\s\S]*\}/);
-  if (!m) throw new Error(tr("Die KI-Antwort war unverständlich. Bitte nochmal versuchen."));
-  try { return JSON.parse(m[0]); } catch (e) { throw new Error(tr("Die KI-Antwort war unverständlich. Bitte nochmal versuchen.")); }
+  const raw = String(text || "").replace(/^\uFEFF/, "").trim();
+  const clean = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
+  const readObject = s => {
+    const v = JSON.parse(s);
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("not an object");
+    return v;
+  };
+  try { return readObject(clean); } catch (e) { /* Suche JSON zwischen zusätzlichem Text */ }
+  let start = -1, depth = 0, quoted = false, escaped = false;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (quoted) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') quoted = false;
+      continue;
+    }
+    if (ch === '"' && depth > 0) { quoted = true; continue; }
+    if (ch === "{") { if (depth === 0) start = i; depth++; }
+    else if (ch === "}" && depth > 0) {
+      depth--;
+      if (depth === 0 && start >= 0) {
+        try { return readObject(clean.slice(start, i + 1)); } catch (e) { start = -1; }
+      }
+    }
+  }
+  const err = new Error(tr("Die KI-Antwort war unverständlich. Bitte nochmal versuchen."));
+  err.code = "AI_BAD_JSON";
+  throw err;
 }
 const aiNum = v => Math.max(0, Math.round(parseNum(v) * 10) / 10);
 
@@ -107,11 +133,16 @@ async function analyzeMeal(b64, hint) {
     { type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } },
     { type: "text", text: hint ? `Zusatzinfo vom Nutzer: ${hint}` : "Bitte erkenne alle sichtbaren Speisen und schätze die Nährwerte." },
   ];
-  let r = parseJsonAnswer(await callClaude(AI_PROMPT, content));
-  const looksUnrecognized = /kein essen erkannt|kein lebensmittel|nicht erkannt/i.test(String(r.name || "")) || !Array.isArray(r.items) || r.items.length === 0;
+  let r = null, firstError = null;
+  try { r = parseJsonAnswer(await callClaude(AI_PROMPT, content, 1400)); }
+  catch (e) { if (e.code !== "AI_BAD_JSON") throw e; firstError = e; }
+  const looksUnrecognized = !r || /kein essen erkannt|kein lebensmittel|nicht erkannt/i.test(String(r.name || "")) || !Array.isArray(r.items) || r.items.length === 0;
   if (looksUnrecognized) {
-    const retryPrompt = AI_PROMPT + "\nPrüfe das Foto ein zweites Mal besonders sorgfältig. Wenn ein Teller, eine Schüssel, Lebensmittel oder eine Mahlzeit sichtbar ist, nenne die wahrscheinlichste Speise auch bei Unsicherheit und schätze die Bestandteile. Nur ein eindeutig essensfreies Bild darf als kein Essen erkannt werden.";
-    r = parseJsonAnswer(await callClaude(retryPrompt, content));
+    const retryPrompt = AI_PROMPT + (firstError
+      ? "\nWICHTIG: Antworte diesmal ausschließlich mit einem vollständigen, gültigen JSON-Objekt. Keine Markdown-Zeichen, keine Einleitung und kein Text nach dem Objekt. Erkenne das Essen auch dann, wenn Gericht oder Zutaten nicht ganz sicher sind."
+      : "\nPrüfe das Foto ein zweites Mal besonders sorgfältig. Wenn ein Teller, eine Schüssel, Lebensmittel oder eine Mahlzeit sichtbar ist, nenne die wahrscheinlichste Speise auch bei Unsicherheit und schätze die Bestandteile. Nur ein eindeutig essensfreies Bild darf als kein Essen erkannt werden.");
+    try { r = parseJsonAnswer(await callClaude(retryPrompt, content, 1400)); }
+    catch (e) { if (e.code === "AI_BAD_JSON") throw new Error(tr("Die KI konnte die Antwort nicht richtig formatieren. Bitte tippe auf „Neues Foto“ und versuche es noch einmal.")); throw e; }
   }
   r.items = Array.isArray(r.items) ? r.items.map(i => ({ name: String(i.name || ""), grams: aiNum(i.grams), kcal: aiNum(i.kcal),
     protein: aiNum(i.protein), carbs: aiNum(i.carbs), fat: aiNum(i.fat) })) : [];
